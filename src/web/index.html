@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>agentops</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a2332;
+      --border: #2a3647;
+      --text: #e7ecf3;
+      --muted: #9aa7b5;
+      --accent: #6cb6ff;
+      --row-hover: #243044;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+    }
+    header h1 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+    header .count { color: var(--muted); font-size: 0.85rem; }
+    input, select {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.4rem 0.6rem;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+    input#q { flex: 1; min-width: 12rem; max-width: 28rem; }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(280px, 38%) 1fr;
+      min-height: 0;
+    }
+    #list-wrap {
+      border-right: 1px solid var(--border);
+      overflow: auto;
+      background: var(--bg);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--border); }
+    th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; }
+    tr { cursor: pointer; }
+    tr:hover td { background: var(--row-hover); }
+    tr.active td { background: var(--row-hover); box-shadow: inset 3px 0 0 var(--accent); }
+    td.num { color: var(--muted); width: 2.5rem; }
+    td.source { white-space: nowrap; color: var(--accent); }
+    td.title { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #viewer {
+      min-height: 0;
+      background: var(--panel);
+    }
+    #viewer iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: var(--bg);
+    }
+    #empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: var(--muted);
+      padding: 2rem;
+      text-align: center;
+    }
+    @media (max-width: 800px) {
+      main { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; }
+      #list-wrap { border-right: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>agentops</h1>
+    <span class="count" id="count">Loading sessions…</span>
+    <input type="search" id="q" placeholder="Filter by title, id, source…" autocomplete="off" />
+    <select id="source-filter" aria-label="Source">
+      <option value="">All sources</option>
+    </select>
+  </header>
+  <main>
+    <div id="list-wrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>source</th><th>session</th><th>title</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div id="viewer">
+      <div id="empty">Select a session to view its flow.</div>
+      <iframe id="frame" title="Flow diagram" hidden></iframe>
+    </div>
+  </main>
+  <script>
+    let sessions = [];
+    const rowsEl = document.getElementById("rows");
+    const frame = document.getElementById("frame");
+    const empty = document.getElementById("empty");
+    const q = document.getElementById("q");
+    const sourceFilter = document.getElementById("source-filter");
+    const countEl = document.getElementById("count");
+
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+    }
+
+    function filtered() {
+      const term = q.value.trim().toLowerCase();
+      const src = sourceFilter.value;
+      return sessions.filter((s) => {
+        if (src && s.source !== src) return false;
+        if (!term) return true;
+        const hay = [s.source, s.id, s.title || "", s.store || ""].join(" ").toLowerCase();
+        return hay.includes(term);
+      });
+    }
+
+    function renderTable() {
+      const list = filtered();
+      countEl.textContent = list.length === sessions.length
+        ? `${sessions.length} sessions`
+        : `${list.length} of ${sessions.length} sessions`;
+      rowsEl.innerHTML = list.map((s) => `
+        <tr data-index="${s.index}">
+          <td class="num">${s.index}</td>
+          <td class="source">${esc(s.source)}</td>
+          <td>${esc(s.id.length > 36 ? s.id.slice(0, 35) + "…" : s.id)}</td>
+          <td class="title">${esc(s.title || "—")}</td>
+        </tr>`).join("");
+    }
+
+    function selectIndex(index) {
+      document.querySelectorAll("#rows tr").forEach((tr) => {
+        tr.classList.toggle("active", Number(tr.dataset.index) === index);
+      });
+      empty.hidden = true;
+      frame.hidden = false;
+      frame.src = "/view/" + index;
+    }
+
+    rowsEl.addEventListener("click", (e) => {
+      const tr = e.target.closest("tr[data-index]");
+      if (tr) selectIndex(Number(tr.dataset.index));
+    });
+
+    q.addEventListener("input", renderTable);
+    sourceFilter.addEventListener("change", renderTable);
+
+    fetch("/api/sessions")
+      .then((r) => r.json())
+      .then((data) => {
+        sessions = data.sessions || [];
+        const sources = [...new Set(sessions.map((s) => s.source))].sort();
+        sources.forEach((src) => {
+          const opt = document.createElement("option");
+          opt.value = src;
+          opt.textContent = src;
+          sourceFilter.appendChild(opt);
+        });
+        renderTable();
+        if (sessions.length && new URLSearchParams(location.search).get("index")) {
+          selectIndex(Number(location.search.get("index")));
+        }
+      })
+      .catch((err) => {
+        countEl.textContent = "Failed to load sessions";
+        console.error(err);
+      });
+  </script>
+</body>
+</html>

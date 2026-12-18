@@ -1,8 +1,8 @@
 # Architecture
 
-The `lib.rs` modules are `catalog`, `detect`, `error`, `json_util`, `model`, `providers`, `render`, and `store`. Nested code lives under `providers/` and `render/` (`providers::`, `render::`).
+The `lib.rs` modules are `catalog`, `detect`, `error`, `json_util`, `model`, `providers`, `render`, `store`, and `web`. Nested code lives under `providers/`, `render/`, and `web/`.
 
-`catalog` merges sessions from every `StoreRef` into a numbered list for `list` / `flow --index`.
+`catalog` merges sessions from every `StoreRef` into a numbered list for `list` / `flow --index`. `web` implements `serve` (loopback UI).
 
 ```
 src/
@@ -13,6 +13,7 @@ src/
   model.rs             # Session, FlowGraph, NodeKind
   detect.rs            # discover all known agent stores; classify_path for --path
   catalog.rs           # numbered session catalog across stores
+  web/                 # tiny_http + embedded SPA for `serve`
   store.rs             # AgentStore trait + dispatch
   catalog.rs
   providers/

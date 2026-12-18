@@ -6,6 +6,7 @@ use agentops::catalog::{self, ListedSession};
 use agentops::detect;
 use agentops::render::{self, RenderFormat};
 use agentops::store::{self, SourceKind};
+use agentops::web::{self, ServeOptions};
 
 #[derive(Parser)]
 #[command(name = "agentops", about = "Visualize agent flows from local agent databases")]
@@ -32,6 +33,18 @@ enum Commands {
     Sources,
     /// List sessions across all discovered stores (numbered for `flow --index`)
     List,
+    /// Local web UI to browse sessions and view flows
+    Serve {
+        /// Port (binds to loopback only by default)
+        #[arg(long, default_value_t = 7420)]
+        port: u16,
+        /// Listen address (default 127.0.0.1)
+        #[arg(long, default_value = "127.0.0.1")]
+        bind: String,
+        /// Do not open a browser tab automatically
+        #[arg(long)]
+        no_open: bool,
+    },
     /// Render the flow graph for a session
     Flow {
         /// Session id or prefix (or use --index / --pick)
@@ -70,6 +83,24 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::List => {
             print_catalog(&cli)?;
+        }
+        Commands::Serve {
+            port,
+            ref bind,
+            no_open,
+        } => {
+            let stores = stores_for(&cli)?;
+            if stores.is_empty() {
+                anyhow::bail!("no stores found; set --path or install agent data locally");
+            }
+            web::run(
+                &stores,
+                ServeOptions {
+                    bind: bind.clone(),
+                    port,
+                    open_browser: !no_open,
+                },
+            )?;
         }
         Commands::Flow {
             ref session_id,
@@ -143,7 +174,7 @@ fn print_catalog(cli: &Cli) -> anyhow::Result<()> {
     }
     print_catalog_entries(&catalog);
     println!();
-    println!("Flow:  agentops flow --index <#>   or   agentops flow --pick");
+    println!("Flow:  agentops flow --index <#>   or   agentops serve");
     Ok(())
 }
 

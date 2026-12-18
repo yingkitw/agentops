@@ -35,6 +35,10 @@ agentops sources
 # Numbered catalog across all discovered stores
 agentops list
 
+# Browse in a local web UI (list + Mermaid viewer)
+agentops serve
+# Optional: agentops serve --port 7420 --no-open
+
 # Choose by list number or interactive prompt
 agentops flow --index 3 --format html -o flow.html
 agentops flow --pick

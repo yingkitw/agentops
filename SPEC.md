@@ -21,6 +21,7 @@ Sequential conversation steps link each node to the next at the turn level; tool
 | `sources` | Print detected store paths and source kinds |
 | `list` | Numbered catalog: all sessions from every discovered store |
 | `flow [<id>]` | Render a session (`--format mermaid\|dot\|text\|html`) |
+| `serve` | Loopback HTTP UI: searchable session table + flow viewer (`--port`, `--bind`, `--no-open`) |
 
 Global flags: `--path`, `--source auto|cursor-desktop|cursor-transcript|cursor-cli|claude-code|codex|pi|windsurf|devin|opencode|antigravity|langgraph`, `--index <n>` (from `list`).
 
@@ -32,4 +33,4 @@ Session selection: **`--index`** (1-based row from `list`), **`flow --pick`** (i
 
 - Editing or exporting back to host apps
 - Full msgpack decode of LangGraph checkpoint blobs (metadata and routing only)
-- Hosted web app (standalone `html` export is a single offline-savable file; Mermaid loads from CDN when opened)
+- Public/hosted web app (`serve` is **local loopback only**; standalone `html` export still uses Mermaid CDN when opened)
