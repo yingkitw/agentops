@@ -9,5 +9,6 @@ pub mod jsonl_flow;
 pub mod langgraph;
 pub mod opencode;
 pub mod pi_agent;
+pub mod vscode;
 pub mod vscode_chatdata;
 pub mod windsurf;

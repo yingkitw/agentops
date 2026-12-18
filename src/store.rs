@@ -6,7 +6,7 @@ use crate::model::{FlowGraph, SessionMeta};
 use crate::providers::{
     antigravity::AntigravityStore, claude_code, codex, cursor_cli::CursorCliStore,
     cursor_desktop::CursorDesktopStore, cursor_transcript::CursorTranscriptStore, devin,
-    langgraph::LangGraphStore, opencode::OpenCodeStore, pi_agent, windsurf,
+    langgraph::LangGraphStore, opencode::OpenCodeStore, pi_agent, vscode, windsurf,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, clap::ValueEnum)]
@@ -25,6 +25,8 @@ pub enum SourceKind {
     Windsurf,
     #[value(name = "opencode", alias = "open-code")]
     OpenCode,
+    #[value(name = "vscode")]
+    VsCode,
     Antigravity,
     Devin,
     Langgraph,
@@ -42,6 +44,7 @@ impl SourceKind {
             Self::Pi => "pi",
             Self::Windsurf => "windsurf",
             Self::OpenCode => "opencode",
+            Self::VsCode => "vscode",
             Self::Antigravity => "antigravity",
             Self::Devin => "devin",
             Self::Langgraph => "langgraph",
@@ -114,6 +117,13 @@ pub fn open_store(source: SourceKind, path: Option<&Path>) -> Result<Box<dyn Age
                 .or_else(crate::providers::opencode::OpenCodeStore::default_db_path)
                 .ok_or_else(|| AgentOpsError::msg("opencode.db not found"))?;
             Ok(Box::new(OpenCodeStore::open(path)?))
+        }
+        SourceKind::VsCode => {
+            let path = path
+                .map(PathBuf::from)
+                .or_else(vscode::VsCodeStore::default_user_dir)
+                .ok_or_else(|| AgentOpsError::msg("VS Code User dir not found"))?;
+            Ok(vscode::open(path))
         }
         SourceKind::Antigravity => {
             let path = path.map(PathBuf::from).or_else(|| {

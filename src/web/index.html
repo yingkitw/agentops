@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>agentops</title>
+  <link rel="icon" href="data:," />
   <style>
     :root {
       --bg: #0f1419;
@@ -118,6 +119,14 @@
       height: 100%;
       color: var(--muted);
       padding: 2rem;
+    }
+    /* ID-specificity display rules beat the UA [hidden] rule — restate it */
+    #empty-detail[hidden], #detail-loaded[hidden] { display: none; }
+    #detail-loaded {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
     }
     .turn {
       border-radius: 8px;
@@ -243,18 +252,39 @@
       if (!mermaidReady) {
         mermaidReady = import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs")
           .then((m) => {
-            m.default.initialize({ startOnLoad: false, theme: "dark" });
+            m.default.initialize({
+              startOnLoad: false,
+              theme: "dark",
+              // Real agent sessions exceed mermaid defaults (maxTextSize 50k chars,
+              // maxEdges 500) — on exceed it silently renders an EMPTY diagram.
+              maxTextSize: 1_000_000,
+              maxEdges: 20_000,
+              // Natural size + scroll instead of shrinking huge graphs to invisible.
+              flowchart: { useMaxWidth: false },
+            });
             return m.default;
           });
       }
       return mermaidReady;
     }
 
-    async function renderMermaid(src) {
-      const mermaid = await ensureMermaid();
-      mermaidPre.textContent = src;
-      mermaidPre.removeAttribute("data-processed");
-      await mermaid.run({ nodes: [mermaidPre] });
+    let flowSource = null;   // mermaid source for the selected session
+    let flowRendered = false;
+
+    async function renderFlow() {
+      if (!flowSource || flowRendered) return;
+      try {
+        const mermaid = await ensureMermaid();
+        mermaidPre.textContent = flowSource;
+        mermaidPre.removeAttribute("data-processed");
+        await mermaid.run({ nodes: [mermaidPre] });
+        flowRendered = true;
+      } catch (err) {
+        // Diagram is optional — fall back to the raw Mermaid source as text.
+        mermaidPre.removeAttribute("data-processed");
+        mermaidPre.className = "";
+        mermaidPre.textContent = flowSource + "\n\n(diagram render failed: " + err.message + ")";
+      }
     }
 
     function setTab(which) {
@@ -263,6 +293,7 @@
       tabFlow.classList.toggle("active", !conv);
       panelConv.classList.toggle("active", conv);
       panelFlow.classList.toggle("active", !conv);
+      if (!conv) renderFlow();
     }
     tabConv.addEventListener("click", () => setTab("conv"));
     tabFlow.addEventListener("click", () => setTab("flow"));
@@ -308,7 +339,12 @@
         const title = data.title || data.session_id || `#${index}`;
         sessionTitle.textContent = `${title} · ${data.source} · ${data.turns?.length || 0} turns`;
         renderTurns(data.turns || []);
-        await renderMermaid(data.mermaid || "flowchart TD\n  empty[\"no diagram\"]");
+        flowSource = data.mermaid || "flowchart TD\n  empty[\"no diagram\"]";
+        flowRendered = false;
+        // Reset any fallback styling from a previous session
+        mermaidPre.className = "mermaid";
+        mermaidPre.removeAttribute("data-processed");
+        mermaidPre.textContent = "";
         history.replaceState(null, "", "?index=" + index);
       } catch (err) {
         panelConv.innerHTML = `<p style='color:#f88'>${esc(err.message)}</p>`;

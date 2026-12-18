@@ -26,7 +26,8 @@ src/
     codex.rs
     pi_agent.rs
     opencode.rs
-    vscode_chatdata.rs # Windsurf + Devin
+    vscode.rs          # VS Code Copilot chatSessions + session-store.db
+    vscode_chatdata.rs # Windsurf + Devin workspace chatdata
     windsurf.rs
     devin.rs
     antigravity.rs

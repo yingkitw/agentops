@@ -9,10 +9,19 @@
 - [x] MEMORY.md bootstrapped
 - [x] HTML bundle (`--format html`, `src/render/html.rs`)
 - [x] Subagent linking via `subComposerIds` in cursor-desktop
+- [x] Web view: clicking a session renders the conversation (2026-12-18 audit — fixed `[hidden]`
+      vs ID-specificity CSS bug that collapsed `#panels` to 0 height; Mermaid now lazy-loads on
+      Flow tab with raw-source fallback so the Conversation tab never depends on the CDN;
+      favicon 404 removed. Verified headless-browser smoke: `#panels` 0→697px, offline CDN keeps
+      all turns, Flow SVG renders)
+- [x] Web view on real sessions (2026-12-18 — 739-turn cursor-transcript session that built this
+      crate): Mermaid silently rendered an EMPTY diagram past v11 defaults; fixed with
+      `maxTextSize: 1_000_000`, `maxEdges: 20_000`, `flowchart.useMaxWidth: false` (natural size +
+      scroll). Verified in headless browser: 739 `g.node` in SVG, conversation + flow both usable.
 
 **Test counts** (enforced by `tests/docs_sync.rs` — update these when adding `#[test]`):
 
-- 15 inline unit tests (`src/`)
+- 16 inline unit tests (`src/`)
 - 12 integration tests (`tests/`)
 
 ## Scorecard
@@ -47,5 +56,13 @@ _2026-12-18 — after html + subComposer pass_
 
 ## Quality
 
+- [ ] Web view: `agentops serve` startup takes ~12s on this host (4,196 sessions across 6 stores)
+      with zero feedback before the server answers — print progress ("indexing <store>…") or make
+      catalog load lazy per-request
+- [ ] Web view: `updated_at` in `/api/sessions` leaks Rust `Debug` format (`SystemTime { tv_sec: … }`);
+      format as ISO-8601 (or epoch secs) at the provider/catalog level and consider an `updated` column
+      in the SPA table (sort is currently string-compare on the debug string — fragile)
+- [ ] Web view: guard `/api/flow/{n}` fetches against rapid row clicks (request token / AbortController)
+      so a slow response cannot overwrite a newer selection
 - [ ] Redacted copy of real `state.vscdb` snippet as committed fixture (optional)
 - [ ] `cargo-llvm-cov` threshold in CI

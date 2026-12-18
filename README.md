@@ -12,6 +12,7 @@ CLI to **list sessions** and **visualize agent flows** from popular local agent 
 | **claude-code** | `~/.claude/projects/**/*.jsonl` (or `CLAUDE_CONFIG_DIR`) | JSONL user / assistant / tool_use flow |
 | **codex** | `~/.codex/sessions/**/*.jsonl` | Same JSONL flow model as Claude Code |
 | **pi** | `~/.pi/agent/sessions/**/*.jsonl` | Same JSONL flow model |
+| **vscode** | `…/Code/User/workspaceStorage/**/chatSessions/*.json`, `emptyWindowChatSessions`, Copilot `session-store.db` | Copilot chat requests/tools per turn |
 | **windsurf** | `…/Windsurf/User/workspaceStorage/**/state.vscdb` | Cascade / AI chat JSON in `ItemTable` |
 | **devin** | `…/Devin/User/workspaceStorage/**/state.vscdb` | Same VS Code–style chatdata keys |
 | **opencode** | `~/.local/share/opencode/opencode.db` (and XDG variants) | `session` + `session_message` rows |

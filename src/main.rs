@@ -231,7 +231,7 @@ fn stores_for(cli: &Cli) -> anyhow::Result<Vec<detect::StoreRef>> {
 fn default_path_for(source: SourceKind) -> Option<PathBuf> {
     use agentops::providers::{
         antigravity::AntigravityStore, claude_code, codex, devin, opencode::OpenCodeStore,
-        pi_agent, windsurf,
+        pi_agent, vscode::VsCodeStore, windsurf,
     };
     match source {
         SourceKind::CursorDesktop => detect::cursor_global_db(),
@@ -246,6 +246,7 @@ fn default_path_for(source: SourceKind) -> Option<PathBuf> {
             .into_iter()
             .next(),
         SourceKind::Devin => devin::default_workspace_storage(),
+        SourceKind::VsCode => VsCodeStore::default_user_dir(),
         _ => None,
     }
 }

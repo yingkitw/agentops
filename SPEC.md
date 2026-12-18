@@ -23,7 +23,7 @@ Sequential conversation steps link each node to the next at the turn level; tool
 | `flow [<id>]` | Render a session (`--format mermaid\|dot\|text\|html`) |
 | `serve` | Loopback HTTP UI: searchable session table + flow viewer (`--port`, `--bind`, `--no-open`) |
 
-Global flags: `--path`, `--source auto|cursor-desktop|cursor-transcript|cursor-cli|claude-code|codex|pi|windsurf|devin|opencode|antigravity|langgraph`, `--index <n>` (from `list`).
+Global flags: `--path`, `--source auto|cursor-desktop|cursor-transcript|cursor-cli|claude-code|codex|pi|vscode|windsurf|devin|opencode|antigravity|langgraph`, `--index <n>` (from `list`).
 
 Session selection: **`--index`** (1-based row from `list`), **`flow --pick`** (interactive), or **`flow <id>`** (prefix match; ambiguous prefixes list matching rows and ask for `--index`).
 

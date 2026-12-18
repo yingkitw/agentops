@@ -8,6 +8,7 @@ use crate::providers::devin;
 use crate::providers::opencode;
 use crate::providers::pi_agent;
 use crate::providers::vscode_chatdata;
+use crate::providers::vscode;
 use crate::providers::windsurf;
 use crate::store::SourceKind;
 
@@ -232,6 +233,15 @@ pub fn discover_stores() -> Vec<StoreRef> {
             );
         }
     }
+    for user_dir in vscode::VsCodeStore::discover_user_dirs() {
+        push_unique(
+            &mut stores,
+            StoreRef {
+                source: SourceKind::VsCode,
+                path: user_dir,
+            },
+        );
+    }
     if let Some(p) = opencode::OpenCodeStore::default_db_path() {
         push_unique(
             &mut stores,
@@ -315,6 +325,9 @@ pub fn classify_path(path: &Path) -> Option<SourceKind> {
         if path.ends_with(".cursor/chats") || path.to_string_lossy().contains("/.cursor/chats") {
             return Some(SourceKind::CursorCli);
         }
+        if vscode::is_vscode_user_dir(path) {
+            return Some(SourceKind::VsCode);
+        }
         return None;
     }
     if !path.is_file() {
@@ -349,6 +362,18 @@ pub fn classify_path(path: &Path) -> Option<SourceKind> {
         }
         return None;
     }
+    if path.extension().is_some_and(|e| e == "json") {
+        let s = path.to_string_lossy();
+        if s.contains("chatSessions") || s.contains("emptyWindowChatSessions") {
+            return Some(SourceKind::VsCode);
+        }
+    }
+    if path
+        .to_string_lossy()
+        .contains("github.copilot-chat/session-store.db")
+    {
+        return Some(SourceKind::VsCode);
+    }
     if opencode::is_opencode_db(path) {
         return Some(SourceKind::OpenCode);
     }
@@ -359,6 +384,12 @@ pub fn classify_path(path: &Path) -> Option<SourceKind> {
         let path_str = path.to_string_lossy();
         if path_str.contains("Devin") {
             return Some(SourceKind::Devin);
+        }
+        if path_str.contains("/Code/")
+            || path_str.contains("Code - Insiders")
+            || path_str.contains("VSCodium")
+        {
+            return Some(SourceKind::VsCode);
         }
         return Some(SourceKind::Windsurf);
     }
