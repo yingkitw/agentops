@@ -13,6 +13,8 @@ pub enum RenderFormat {
     Dot,
     Text,
     Html,
+    #[value(name = "html-offline")]
+    HtmlOffline,
 }
 
 pub fn render_graph(graph: &FlowGraph, format: RenderFormat) -> Result<String> {
@@ -21,6 +23,7 @@ pub fn render_graph(graph: &FlowGraph, format: RenderFormat) -> Result<String> {
         RenderFormat::Dot => Ok(dot::to_dot(graph)),
         RenderFormat::Text => Ok(text::to_text_tree(graph)),
         RenderFormat::Html => Ok(html::to_html(graph)),
+        RenderFormat::HtmlOffline => Ok(html::to_html_offline(graph)),
     }
 }
 
@@ -39,6 +42,7 @@ pub fn format_from_str(s: &str) -> Result<RenderFormat> {
         "dot" => Ok(RenderFormat::Dot),
         "text" => Ok(RenderFormat::Text),
         "html" => Ok(RenderFormat::Html),
+        "html-offline" => Ok(RenderFormat::HtmlOffline),
         other => Err(AgentOpsError::msg(format!("unknown format: {other}"))),
     }
 }

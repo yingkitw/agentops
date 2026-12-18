@@ -6,7 +6,8 @@ use crate::model::{FlowGraph, SessionMeta};
 use crate::providers::{
     antigravity::AntigravityStore, claude_code, codex, cursor_cli::CursorCliStore,
     cursor_desktop::CursorDesktopStore, cursor_transcript::CursorTranscriptStore, devin,
-    ibm_bob, langgraph::LangGraphStore, opencode::OpenCodeStore, pi_agent, vscode, windsurf,
+    ibm_bob, langgraph::LangGraphStore, langsmith, opencode::OpenCodeStore, pi_agent, vscode,
+    windsurf,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, clap::ValueEnum)]
@@ -32,6 +33,7 @@ pub enum SourceKind {
     #[value(name = "ibm-bob", alias = "bob")]
     IbmBob,
     Langgraph,
+    Langsmith,
 }
 
 impl SourceKind {
@@ -51,6 +53,7 @@ impl SourceKind {
             Self::Devin => "devin",
             Self::IbmBob => "ibm-bob",
             Self::Langgraph => "langgraph",
+            Self::Langsmith => "langsmith",
         }
     }
 }
@@ -158,6 +161,13 @@ pub fn open_store(source: SourceKind, path: Option<&Path>) -> Result<Box<dyn Age
                 .map(PathBuf::from)
                 .ok_or_else(|| AgentOpsError::msg("--path required for langgraph source"))?;
             Ok(Box::new(LangGraphStore::open(path)?))
+        }
+        SourceKind::Langsmith => {
+            let path = path
+                .map(PathBuf::from)
+                .or_else(langsmith::LangSmithStore::default_export_root)
+                .ok_or_else(|| AgentOpsError::msg("LangSmith export dir not found"))?;
+            Ok(langsmith::open(path))
         }
         SourceKind::Auto => {
             if let Some(p) = path {

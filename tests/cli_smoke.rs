@@ -71,6 +71,60 @@ fn cli_flow_mermaid_transcript_fixture() {
 }
 
 #[test]
+fn cli_list_cursor_desktop_committed_fixture() {
+    let path = fixture("tests/fixtures/cursor_desktop_mini.vscdb");
+    let out = Command::new(bin())
+        .args([
+            "list",
+            "--source",
+            "cursor-desktop",
+            "--path",
+            &path,
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("cursor-desktop"));
+    assert!(stdout.contains("Fixture chat"));
+}
+
+#[test]
+fn cli_flow_html_offline_transcript_fixture() {
+    let out = Command::new(bin())
+        .args([
+            "flow",
+            "transcript_mini",
+            "--source",
+            "cursor-transcript",
+            "--path",
+            &fixture("tests/fixtures/transcript_mini.jsonl"),
+            "--format",
+            "html-offline",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("<!DOCTYPE html>"));
+    assert!(stdout.contains("diagram-source"));
+    assert!(!stdout.contains("jsdelivr"));
+}
+
+#[test]
+fn cli_list_langsmith_fixture() {
+    let path = fixture("tests/fixtures/langsmith_mini.jsonl");
+    let out = Command::new(bin())
+        .args(["list", "--source", "langsmith", "--path", &path])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("langsmith"));
+    assert!(stdout.contains("fixture-agent"));
+}
+
+#[test]
 fn cli_flow_html_transcript_fixture() {
     let out = Command::new(bin())
         .args([
@@ -89,4 +143,5 @@ fn cli_flow_html_transcript_fixture() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("<!DOCTYPE html>"));
     assert!(stdout.contains("class=\"mermaid\""));
+    assert!(!stdout.contains("jsdelivr"));
 }

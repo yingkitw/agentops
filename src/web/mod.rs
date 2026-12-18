@@ -11,6 +11,7 @@ use crate::detect::StoreRef;
 use crate::error::{AgentOpsError, Result};
 use crate::render::{self, conversation::ConversationTurn, RenderFormat};
 use crate::render::mermaid;
+use crate::mermaid_vendor::{MERMAID_MIN_JS, MERMAID_SERVE_PATH};
 use crate::store::{open_store, SourceKind};
 
 const INDEX_HTML: &str = include_str!("index.html");
@@ -55,7 +56,22 @@ struct SessionJson {
 
 impl BrowserState {
     pub fn from_stores(store_refs: &[StoreRef]) -> Result<Self> {
-        let catalog = catalog::list_session_catalog(store_refs)?;
+        use std::io::{stderr, Write};
+
+        eprintln!("Indexing {} store(s)…", store_refs.len());
+        let catalog = catalog::list_session_catalog_with_progress(
+            store_refs,
+            |i, total, store_ref, added| {
+                eprintln!(
+                    "  [{i}/{total}] {} {} (+{added} sessions)",
+                    store_ref.source.as_str(),
+                    catalog::display_path(&store_ref.path),
+                );
+                let _ = stderr().flush();
+            },
+        )?;
+        eprintln!("Catalog ready: {} session(s).", catalog.len());
+        let _ = stderr().flush();
         Ok(Self { catalog })
     }
 
@@ -86,6 +102,7 @@ impl BrowserState {
 
         match path {
             "/" | "/index.html" => html_response(INDEX_HTML),
+            MERMAID_SERVE_PATH => js_response(MERMAID_MIN_JS),
             "/api/sessions" => self.api_sessions(),
             _ if path.starts_with("/api/flow/") => self.api_flow(path),
             _ if path.starts_with("/view/") => self.view_flow(path),
@@ -241,6 +258,15 @@ fn json_response(body: &str) -> Response<Cursor<Vec<u8>>> {
         .with_header(content_type("application/json; charset=utf-8"))
 }
 
+fn js_response(body: &'static str) -> Response<Cursor<Vec<u8>>> {
+    Response::from_string(body)
+        .with_status_code(StatusCode(200))
+        .with_header(content_type("application/javascript; charset=utf-8"))
+        .with_header(
+            Header::from_bytes(b"Cache-Control", b"public, max-age=31536000, immutable").unwrap(),
+        )
+}
+
 /// Build a minimal store list for tests (single transcript file).
 pub fn test_store_for_path(path: PathBuf, source: SourceKind) -> Vec<StoreRef> {
     vec![StoreRef { source, path }]
@@ -282,6 +308,14 @@ mod tests {
         let stores = test_store_for_path(fixture_transcript(), SourceKind::CursorTranscript);
         let state = BrowserState::from_stores(&stores).unwrap();
         let resp = state.respond(&Method::Get, "/");
+        assert_eq!(resp.status_code(), StatusCode(200));
+    }
+
+    #[test]
+    fn vendor_mermaid_route_served() {
+        let stores = test_store_for_path(fixture_transcript(), SourceKind::CursorTranscript);
+        let state = BrowserState::from_stores(&stores).unwrap();
+        let resp = state.respond(&Method::Get, MERMAID_SERVE_PATH);
         assert_eq!(resp.status_code(), StatusCode(200));
     }
 }

@@ -11,6 +11,7 @@ This document defines the continuous improvement cycle for the **agentops** crat
 │   ├── main.rs                   # CLI entry (clap): sources, list, serve, flow
 │   ├── error.rs                  # AgentOpsError + Result alias (thiserror)
 │   ├── json_util.rs              # serde_json parse with anyrepair fallback
+│   ├── mermaid_vendor.rs         # vendored Mermaid 11.6.0 JS (`web/vendor/`)
 │   ├── message_text.rs           # parse XML/JSON user blobs → titles + body text
 │   ├── model.rs                  # SessionMeta, FlowGraph, FlowNode, FlowEdge, NodeKind
 │   ├── detect.rs                 # discover stores; cursor paths; classify_path
@@ -21,7 +22,8 @@ This document defines the continuous improvement cycle for the **agentops** crat
 │   ├── render.rs                 # lib.rs module; implementations under render/
 │   ├── web.rs                    # lib.rs module; implementations under web/
 │   ├── web/mod.rs                # local browser (`serve`): tiny_http + `/api/sessions` + `/api/flow/{n}` + `/view/{n}`
-│   │   └── index.html            # embedded session browser SPA
+│   │   ├── index.html            # embedded session browser SPA
+│   │   └── vendor/               # mermaid-11.6.0.min.js (MIT)
 │   ├── providers/
 │   │   ├── mod.rs
 │   │   ├── cursor_desktop.rs     # Cursor IDE globalStorage/state.vscdb (cursorDiskKV)
@@ -38,16 +40,20 @@ This document defines the continuous improvement cycle for the **agentops** crat
 │   │   ├── windsurf.rs
 │   │   ├── devin.rs
 │   │   ├── antigravity.rs        # ~/.gemini/**/conversations/*.db (steps)
-│   │   └── langgraph.rs          # LangGraph SqliteSaver checkpoints + writes
+│   │   ├── langgraph.rs          # LangGraph SqliteSaver checkpoints + writes
+│   │   ├── langsmith.rs          # offline LangSmith run export JSONL/JSON
+│   │   └── langgraph_msgpack.rs  # optional `langgraph-msgpack` write previews
 │   └── render/
 │       ├── mod.rs                # RenderFormat, render_graph, write_output
 │       ├── mermaid.rs            # flowchart TD
 │       ├── dot.rs                  # Graphviz digraph
-│       ├── html.rs                 # single-page HTML + Mermaid (CDN)
+│       ├── html.rs               # single-page HTML + vendored Mermaid
 │       ├── conversation.rs         # linearize FlowGraph → API turns (web serve)
 │       └── text.rs                 # ASCII tree walk
 ├── tests/
 │   ├── fixtures/transcript_mini.jsonl
+│   ├── fixtures/cursor_desktop_mini.vscdb  # redacted cursorDiskKV sample
+│   ├── fixtures/langsmith_mini.jsonl
 │   ├── golden_flow.rs            # transcript + cursor-desktop fixture graphs
 │   ├── cli_smoke.rs              # CARGO_BIN_EXE_agentops list/flow
 │   ├── docs_sync.rs              # AGENTS/ARCHITECTURE/TODO drift checks

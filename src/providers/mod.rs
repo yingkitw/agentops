@@ -8,6 +8,9 @@ pub mod devin;
 pub mod ibm_bob;
 pub mod jsonl_flow;
 pub mod langgraph;
+pub mod langsmith;
+#[cfg(feature = "langgraph-msgpack")]
+pub mod langgraph_msgpack;
 pub mod opencode;
 pub mod pi_agent;
 pub mod vscode;

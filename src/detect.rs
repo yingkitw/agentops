@@ -10,6 +10,7 @@ use crate::providers::opencode;
 use crate::providers::pi_agent;
 use crate::providers::vscode_chatdata;
 use crate::providers::vscode;
+use crate::providers::langsmith;
 use crate::providers::windsurf;
 use crate::store::SourceKind;
 
@@ -261,6 +262,19 @@ pub fn discover_stores() -> Vec<StoreRef> {
             },
         );
     }
+    if let Some(p) = langsmith::LangSmithStore::default_export_root() {
+        let ok = p.is_file() && langsmith::is_langsmith_export_file(&p)
+            || p.is_dir() && p.read_dir().map(|mut d| d.next().is_some()).unwrap_or(false);
+        if ok {
+            push_unique(
+                &mut stores,
+                StoreRef {
+                    source: SourceKind::Langsmith,
+                    path: p,
+                },
+            );
+        }
+    }
     for dir in antigravity::AntigravityStore::conversation_dirs() {
         push_unique(
             &mut stores,
@@ -338,6 +352,13 @@ pub fn classify_path(path: &Path) -> Option<SourceKind> {
         if ibm_bob::is_bob_tasks_root(path) || ibm_bob::is_bob_user_dir(path) {
             return Some(SourceKind::IbmBob);
         }
+        if path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n == "langsmith_exports")
+        {
+            return Some(SourceKind::Langsmith);
+        }
         if vscode::is_vscode_user_dir(path) {
             return Some(SourceKind::VsCode);
         }
@@ -373,9 +394,15 @@ pub fn classify_path(path: &Path) -> Option<SourceKind> {
         if s.contains("agent-transcripts") {
             return Some(SourceKind::CursorTranscript);
         }
+        if langsmith::is_langsmith_export_file(path) {
+            return Some(SourceKind::Langsmith);
+        }
         return None;
     }
     if path.extension().is_some_and(|e| e == "json") {
+        if langsmith::is_langsmith_export_file(path) {
+            return Some(SourceKind::Langsmith);
+        }
         let s = path.to_string_lossy();
         if path.file_name().is_some_and(|n| n == "ui_messages.json") {
             return Some(SourceKind::IbmBob);

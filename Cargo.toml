@@ -24,6 +24,21 @@ thiserror = "2"
 tiny_http = "0.12"
 walkdir = "2"
 
+[features]
+default = []
+langgraph-msgpack = ["dep:rmp-serde", "dep:rmpv"]
+
+[dependencies.rmp-serde]
+version = "1"
+optional = true
+
+[dependencies.rmpv]
+version = "1"
+features = ["with-serde"]
+optional = true
+
 [dev-dependencies]
 rusqlite = { version = "0.37", features = ["bundled"] }
 tempfile = "3"
+rmp-serde = "1"
+rmpv = { version = "1", features = ["with-serde"] }

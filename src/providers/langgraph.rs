@@ -94,13 +94,20 @@ impl AgentStore for LangGraphStore {
             }
         }
 
-        let mut write_stmt = self.conn.prepare(
-            "SELECT checkpoint_id, channel, task_id
+        let write_sql = if cfg!(feature = "langgraph-msgpack") {
+            "SELECT checkpoint_id, channel, task_id, value
              FROM writes
              WHERE thread_id = ?1 AND checkpoint_ns = ''
              AND channel LIKE 'branch:to:%'
-             ORDER BY checkpoint_id, idx",
-        )?;
+             ORDER BY checkpoint_id, idx"
+        } else {
+            "SELECT checkpoint_id, channel, task_id, NULL
+             FROM writes
+             WHERE thread_id = ?1 AND checkpoint_ns = ''
+             AND channel LIKE 'branch:to:%'
+             ORDER BY checkpoint_id, idx"
+        };
+        let mut write_stmt = self.conn.prepare(write_sql)?;
 
         let writes = write_stmt
             .query_map([thread_id], |row| {
@@ -108,11 +115,13 @@ impl AgentStore for LangGraphStore {
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, String>(2)?,
+                    row.get::<_, Option<Vec<u8>>>(3)?,
                 ))
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
-        for (ckpt_id, channel, task_id) in writes {
+        for (ckpt_id, channel, task_id, value_blob) in writes {
+            let _ = value_blob;
             let target = channel
                 .strip_prefix("branch:to:")
                 .unwrap_or(&channel)
@@ -122,12 +131,22 @@ impl AgentStore for LangGraphStore {
                 node_id
             });
             let to_node_id = format!("node-{ckpt_id}-{task_id}-{target}");
-            if !graph.nodes.iter().any(|n| n.id == to_node_id) {
+            #[cfg(feature = "langgraph-msgpack")]
+            let detail = value_blob
+                .as_deref()
+                .and_then(crate::providers::langgraph_msgpack::write_value_preview);
+            #[cfg(not(feature = "langgraph-msgpack"))]
+            let detail = None;
+            if let Some(node) = graph.nodes.iter_mut().find(|n| n.id == to_node_id) {
+                if node.detail.is_none() {
+                    node.detail = detail;
+                }
+            } else {
                 graph.nodes.push(FlowNode {
                     id: to_node_id.clone(),
                     label: format!("→ {target}"),
                     kind: NodeKind::GraphNode,
-                    detail: None,
+                    detail,
                 });
             }
             graph.push_labeled_edge(&from, &to_node_id, target);

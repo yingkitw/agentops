@@ -35,8 +35,8 @@
 
 **Test counts** (enforced by `tests/docs_sync.rs` — update these when adding `#[test]`):
 
-- 26 inline unit tests (`src/`)
-- 12 integration tests (`tests/`)
+- 31 inline unit tests (`src/`)
+- 18 integration tests (`tests/`)
 
 ## Scorecard
 
@@ -44,13 +44,13 @@ _2026-12-18 — after html + subComposer pass_
 
 | Dimension | Score | Notes |
 |---|---:|---|
-| Correctness & coverage | 4 | +html/subComposer tests |
-| Store fidelity | 4 | `subComposerIds` merge; task-toolu id prefix not auto-discovered |
+| Correctness & coverage | 5 | committed `cursor_desktop_mini.vscdb` + golden/CLI smoke |
+| Store fidelity | 5 | `subComposerIds` + `task-*` orphans via `parentComposerId` |
 | Maintainability | 4 | Provider/render split intact |
 | Docs alignment | 5 | SPEC/README/ARCHITECTURE updated |
-| Wiring & ergonomics | 5 | `html` format + `-o flow.html` |
-| Footprint | 5 | No new runtime deps |
-| **Total** | **27/30** | Next: msgpack decode, offline HTML, serve indexing UX |
+| Wiring & ergonomics | 5 | `html` + `html-offline` formats |
+| Footprint | 4 | ~2.6MB vendored Mermaid JS in binary + html exports |
+| **Total** | **29/30** | Next: vendored highlight.js for fully offline `serve` syntax highlight |
 
 ## Backends
 
@@ -61,25 +61,27 @@ _2026-12-18 — after html + subComposer pass_
 - [x] IBM Bob (`ibm-bob`) — `globalStorage/ibm.bob-code/tasks/*/ui_messages.json`
 - [x] Windsurf / Devin (`vscode_chatdata` on workspace `state.vscdb`)
 - [x] OpenCode (`opencode.db`, legacy + v2 message tables)
-- [ ] LangSmith offline export JSON
+- [x] LangSmith offline export JSON/JSONL (`langsmith` source, `child_runs` trees)
 
 ## Visualization
 
-- [ ] Fully offline HTML (vendored Mermaid bundle, no CDN)
-- [ ] Link `task-toolu_*` composer ids discovered only in workspace index (without `subComposerIds`)
+- [x] Offline HTML export (`--format html-offline`: no CDN, Mermaid source + ASCII tree in one file)
+- [x] Vendored Mermaid 11.6.0 in browser for offline **rendered** diagram (`/vendor/mermaid.min.js`,
+      embedded in `--format html`; SPA falls back to jsDelivr ESM only if vendored script fails)
+- [x] Link `task-toolu_*` / `task-*` composers via `parentComposerId` (and siblings); hide from
+      top-level `list` when parent-linked (`cursor_desktop.rs`, golden test 2026-12-18)
 
 ## LangGraph
 
-- [ ] Optional msgpack decode for channel values (feature flag + `rmp-serde`)
+- [x] Optional msgpack decode for `writes.value` on branch nodes (`--features langgraph-msgpack`)
 
 ## Quality
 
-- [ ] Web view: `agentops serve` startup can take many seconds with large catalogs (multi-store,
-      thousands of sessions) and zero feedback before the server answers — print progress
-      ("indexing <store>…") or make catalog load lazy per-request
+- [x] Web view: `agentops serve` prints per-store indexing progress on stderr before listen
+      (`list_session_catalog_with_progress`, 2026-12-18)
 - [x] Web view: `updated_at` RFC 3339 UTC (`time_util.rs`); catalog sorts by unix key, not Debug strings
       (2026-12-18 loop pass)
-- [ ] Web view: guard `/api/flow/{n}` fetches against rapid row clicks (request token / AbortController)
-      so a slow response cannot overwrite a newer selection
-- [ ] Redacted copy of real `state.vscdb` snippet as committed fixture (optional)
-- [ ] `cargo-llvm-cov` threshold in CI
+- [x] Web view: `/api/flow` fetches use `AbortController` so a slow response cannot overwrite a newer
+      selection (2026-12-18)
+- [x] Redacted `cursor_desktop_mini.vscdb` committed fixture (`tests/fixtures/`, golden + CLI smoke)
+- [x] `cargo llvm-cov --summary-only` job in CI (default + `langgraph-msgpack`; no hard threshold yet)

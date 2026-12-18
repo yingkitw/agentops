@@ -37,6 +37,16 @@ fn langgraph_flow_from_fixture_db() {
     )
     .unwrap();
 
+    #[cfg(feature = "langgraph-msgpack")]
+    {
+        let blob = rmp_serde::to_vec(&serde_json::json!({ "route": "plan", "step": 2 })).unwrap();
+        conn.execute(
+            "INSERT INTO writes VALUES ('t1', '', 'c1', 'task-a', 1, 'branch:to:plan', NULL, ?1)",
+            rusqlite::params![blob],
+        )
+        .unwrap();
+    }
+
     let store = LangGraphStore::open(path).unwrap();
     let sessions = store.list_sessions().unwrap();
     assert_eq!(sessions.len(), 1);
@@ -45,4 +55,20 @@ fn langgraph_flow_from_fixture_db() {
     let flow = store.load_flow("t1").unwrap();
     assert_eq!(flow.nodes.len(), 3);
     assert!(flow.edges.iter().any(|e| e.label.as_deref() == Some("plan")));
+
+    #[cfg(feature = "langgraph-msgpack")]
+    {
+        let graph_node = flow
+            .nodes
+            .iter()
+            .find(|n| n.label.contains("plan"))
+            .expect("graph node");
+        assert!(
+            graph_node
+                .detail
+                .as_deref()
+                .is_some_and(|d| d.contains("route")),
+            "msgpack write preview expected in detail"
+        );
+    }
 }

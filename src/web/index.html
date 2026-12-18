@@ -380,28 +380,53 @@
       highlightPanel();
     }
 
+    function initMermaidLib(m) {
+      m.initialize({
+        startOnLoad: false,
+        theme: "dark",
+        // Real agent sessions exceed mermaid defaults (maxTextSize 50k chars,
+        // maxEdges 500) — on exceed it silently renders an EMPTY diagram.
+        maxTextSize: 1_000_000,
+        maxEdges: 20_000,
+        flowchart: { useMaxWidth: false },
+      });
+      return m;
+    }
+
+    function loadMermaidScript(src) {
+      return new Promise((resolve, reject) => {
+        if (globalThis.mermaid) {
+          resolve(initMermaidLib(globalThis.mermaid));
+          return;
+        }
+        const s = document.createElement("script");
+        s.src = src;
+        s.onload = () => {
+          if (!globalThis.mermaid) {
+            reject(new Error("mermaid global missing after script load"));
+            return;
+          }
+          resolve(initMermaidLib(globalThis.mermaid));
+        };
+        s.onerror = () => reject(new Error("script load failed: " + src));
+        document.head.appendChild(s);
+      });
+    }
+
     async function ensureMermaid() {
       if (!mermaidReady) {
-        mermaidReady = import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs")
-          .then((m) => {
-            m.default.initialize({
-              startOnLoad: false,
-              theme: "dark",
-              // Real agent sessions exceed mermaid defaults (maxTextSize 50k chars,
-              // maxEdges 500) — on exceed it silently renders an EMPTY diagram.
-              maxTextSize: 1_000_000,
-              maxEdges: 20_000,
-              // Natural size + scroll instead of shrinking huge graphs to invisible.
-              flowchart: { useMaxWidth: false },
-            });
-            return m.default;
-          });
+        mermaidReady = loadMermaidScript("/vendor/mermaid.min.js").catch(() =>
+          import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs").then((mod) =>
+            initMermaidLib(mod.default),
+          ),
+        );
       }
       return mermaidReady;
     }
 
     let flowSource = null;   // mermaid source for the selected session
     let flowRendered = false;
+    let flowFetch = null;    // AbortController for in-flight /api/flow
 
     async function renderFlow() {
       if (!flowSource || flowRendered) return;
@@ -456,6 +481,10 @@
     }
 
     async function selectIndex(index) {
+      if (flowFetch) flowFetch.abort();
+      flowFetch = new AbortController();
+      const { signal } = flowFetch;
+
       document.querySelectorAll("#rows tr").forEach((tr) => {
         tr.classList.toggle("active", Number(tr.dataset.index) === index);
       });
@@ -465,9 +494,10 @@
       sessionTitle.textContent = `Session #${index}`;
       setTab("conv");
       try {
-        const r = await fetch("/api/flow/" + index);
+        const r = await fetch("/api/flow/" + index, { signal });
         if (!r.ok) throw new Error(await r.text());
         const data = await r.json();
+        if (signal.aborted) return;
         const title = data.title || data.session_id || `#${index}`;
         sessionTitle.textContent = `${title} · ${data.source} · ${data.turns?.length || 0} turns`;
         renderTurns(data.turns || []);
@@ -479,6 +509,7 @@
         mermaidPre.textContent = "";
         history.replaceState(null, "", "?index=" + index);
       } catch (err) {
+        if (err.name === "AbortError") return;
         panelConv.innerHTML = `<p style='color:#f88'>${esc(err.message)}</p>`;
       }
     }

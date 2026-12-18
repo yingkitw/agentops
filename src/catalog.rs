@@ -16,8 +16,21 @@ pub struct ListedSession {
 
 /// List sessions from every discovered store (stable sort: newest `updated_at` first).
 pub fn list_session_catalog(store_refs: &[StoreRef]) -> Result<Vec<ListedSession>> {
+    list_session_catalog_with_progress(store_refs, |_, _, _, _| {})
+}
+
+/// Same as [`list_session_catalog`], invoking `on_store` before each store is opened.
+///
+/// `on_store(store_index_1based, store_total, store_ref, sessions_added)` runs after that store's
+/// sessions are merged into the catalog.
+pub fn list_session_catalog_with_progress(
+    store_refs: &[StoreRef],
+    mut on_store: impl FnMut(usize, usize, &StoreRef, usize),
+) -> Result<Vec<ListedSession>> {
     let mut entries = Vec::new();
-    for store_ref in store_refs {
+    let total = store_refs.len();
+    for (i, store_ref) in store_refs.iter().enumerate() {
+        let before = entries.len();
         let store = open_store(store_ref.source, Some(&store_ref.path))?;
         for meta in store.list_sessions()? {
             entries.push(ListedSession {
@@ -28,14 +41,19 @@ pub fn list_session_catalog(store_refs: &[StoreRef]) -> Result<Vec<ListedSession
                 updated_at: meta.updated_at.as_ref().map(|u| normalize_session_updated_at(u)),
             });
         }
+        on_store(i + 1, total, store_ref, entries.len() - before);
     }
+    sort_catalog(&mut entries);
+    Ok(entries)
+}
+
+fn sort_catalog(entries: &mut [ListedSession]) {
     entries.sort_by(|a, b| {
         updated_at_sort_key(b.updated_at.as_deref())
             .cmp(&updated_at_sort_key(a.updated_at.as_deref()))
             .then_with(|| a.store_source.as_str().cmp(b.store_source.as_str()))
             .then_with(|| a.id.cmp(&b.id))
     });
-    Ok(entries)
 }
 
 pub fn resolve_by_index(catalog: &[ListedSession], index: usize) -> Result<&ListedSession> {
@@ -91,6 +109,31 @@ pub fn display_path(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_callback_invoked_per_store() {
+        let calls = std::cell::RefCell::new(0u32);
+        let _ = list_session_catalog_with_progress(&[], |_, _, _, _| {
+            *calls.borrow_mut() += 1;
+        });
+        assert_eq!(*calls.borrow(), 0);
+
+        let root = tempfile::tempdir().unwrap();
+        let jsonl = root.path().join("fixture.jsonl");
+        std::fs::write(&jsonl, r#"{"role":"user","message":{"content":[{"type":"text","text":"hi"}]}}"#)
+            .unwrap();
+        let refs = [StoreRef {
+            source: SourceKind::CursorTranscript,
+            path: jsonl,
+        }];
+        let _ = list_session_catalog_with_progress(&refs, |_, total, _, added| {
+            assert_eq!(total, 1);
+            assert_eq!(added, 1);
+            *calls.borrow_mut() += 1;
+        })
+        .unwrap();
+        assert_eq!(*calls.borrow(), 1);
+    }
 
     #[test]
     fn catalog_sorts_by_updated_at_epoch_not_lexicographic() {

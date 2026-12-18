@@ -1,6 +1,6 @@
 # Architecture
 
-The `lib.rs` modules are `catalog`, `detect`, `error`, `json_util`, `model`, `providers`, `render`, `store`, and `web`. Nested code lives under `providers/`, `render/`, and `web/`.
+The `lib.rs` modules are `catalog`, `detect`, `error`, `json_util`, `mermaid_vendor`, `model`, `providers`, `render`, `store`, `time_util`, and `web`. Nested code lives under `providers/`, `render/`, and `web/`.
 
 `catalog` merges sessions from every `StoreRef` into a numbered list for `list` / `flow --index`. `web` implements `serve` (loopback UI).
 
@@ -12,13 +12,15 @@ src/
   json_util.rs         # serde + anyrepair fallback
   message_text.rs      # XML/JSON user message → display title + body
   time_util.rs         # RFC 3339 UTC timestamps for SessionMeta.updated_at
+  mermaid_vendor.rs    # vendored Mermaid 11.6 browser bundle for serve + html
   model.rs             # Session, FlowGraph, NodeKind
   detect.rs            # discover all known agent stores; classify_path for --path
   catalog.rs           # numbered session catalog across stores
   store.rs             # AgentStore trait + dispatch
   web/                 # tiny_http + embedded SPA for `serve`
-    mod.rs             # `/`, `/api/sessions`, `/api/flow/{index}`, `/view/{index}`
+    mod.rs             # `/`, `/vendor/mermaid.min.js`, `/api/sessions`, …
     index.html
+    vendor/            # mermaid-11.6.0.min.js
   providers/
     cursor_desktop.rs
     cursor_transcript.rs
@@ -35,12 +37,14 @@ src/
     devin.rs
     antigravity.rs
     langgraph.rs
+    langgraph_msgpack.rs # feature langgraph-msgpack
+    langsmith.rs         # offline export run trees
   render/
     mod.rs               # RenderFormat, render_graph, write_output
     mermaid.rs
     dot.rs
     text.rs
-    html.rs              # single-page HTML; embeds mermaid:: output + jsDelivr module
+    html.rs              # single-page HTML; embeds vendored Mermaid 11.6 IIFE + diagram
     conversation.rs      # linearize graph → ConversationTurn JSON for web API
 ```
 

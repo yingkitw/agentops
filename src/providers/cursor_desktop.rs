@@ -68,6 +68,91 @@ impl CursorDesktopStore {
             .collect()
     }
 
+    fn parent_composer_id(composer: &serde_json::Value) -> Option<String> {
+        for key in [
+            "parentComposerId",
+            "parentId",
+            "rootComposerId",
+            "createdFromComposerId",
+            "sourceComposerId",
+        ] {
+            if let Some(s) = composer.get(key).and_then(|v| v.as_str()) {
+                let s = s.trim();
+                if !s.is_empty() {
+                    return Some(s.to_string());
+                }
+            }
+        }
+        None
+    }
+
+    fn is_task_orphan_id(id: &str) -> bool {
+        id.starts_with("task-toolu") || id.starts_with("task-")
+    }
+
+    /// `task-toolu_*` (and `task-*`) composers that name this parent but are not in `subComposerIds`.
+    fn orphan_task_sub_ids(&self, parent_id: &str) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT key FROM cursorDiskKV WHERE key LIKE 'composerData:task-%'",
+        )?;
+        let keys = stmt
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let mut out = Vec::new();
+        for key in keys {
+            let Some(child_id) = key.strip_prefix("composerData:") else {
+                continue;
+            };
+            if !Self::is_task_orphan_id(child_id) {
+                continue;
+            }
+            let Ok(composer) = self.load_composer_json(child_id) else {
+                continue;
+            };
+            if Self::parent_composer_id(&composer).as_deref() == Some(parent_id) {
+                out.push(child_id.to_string());
+            }
+        }
+        out.sort();
+        out.dedup();
+        Ok(out)
+    }
+
+    fn merged_sub_ids(&self, composer: &serde_json::Value, parent_id: &str) -> Result<Vec<String>> {
+        let mut ids = Self::sub_composer_ids(composer);
+        for orphan in self.orphan_task_sub_ids(parent_id)? {
+            if !ids.contains(&orphan) {
+                ids.push(orphan);
+            }
+        }
+        Ok(ids)
+    }
+
+    fn hidden_orphan_session_ids(&self) -> Result<HashSet<String>> {
+        let mut hidden = HashSet::new();
+        let mut stmt = self.conn.prepare(
+            "SELECT key FROM cursorDiskKV WHERE key LIKE 'composerData:task-%'",
+        )?;
+        let keys = stmt
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        for key in keys {
+            let Some(child_id) = key.strip_prefix("composerData:") else {
+                continue;
+            };
+            if !Self::is_task_orphan_id(child_id) {
+                continue;
+            }
+            let Ok(composer) = self.load_composer_json(child_id) else {
+                continue;
+            };
+            if Self::parent_composer_id(&composer).is_some() {
+                hidden.insert(child_id.to_string());
+            }
+        }
+        Ok(hidden)
+    }
+
     fn prefix_for_composer(composer_id: &str) -> String {
         let short = composer_id.chars().take(8).collect::<String>();
         format!("sub-{short}-")
@@ -150,10 +235,11 @@ impl CursorDesktopStore {
         &self,
         graph: &mut FlowGraph,
         composer: &serde_json::Value,
+        composer_id: &str,
         parent_tail: Option<String>,
         visited: &mut HashSet<String>,
     ) -> Result<()> {
-        let subs = Self::sub_composer_ids(composer);
+        let subs = self.merged_sub_ids(composer, composer_id)?;
         let mut attach_from = parent_tail;
 
         for sub_id in subs {
@@ -192,7 +278,7 @@ impl CursorDesktopStore {
                 self.append_bubble_flow(graph, &sub_id, &prefix, &headers)?
             };
 
-            self.merge_subcomposers(graph, &sub_composer, sub_tail, visited)?;
+            self.merge_subcomposers(graph, &sub_composer, &sub_id, sub_tail, visited)?;
 
             attach_from = graph.nodes.last().map(|n| n.id.clone());
         }
@@ -234,8 +320,12 @@ impl AgentStore for CursorDesktopStore {
     }
 
     fn list_sessions(&self) -> Result<Vec<SessionMeta>> {
+        let hidden_orphans = self.hidden_orphan_session_ids()?;
         let mut sessions = Vec::new();
         for id in self.composer_ids()? {
+            if hidden_orphans.contains(&id) {
+                continue;
+            }
             let composer = self.load_composer_json(&id)?;
             let title = composer
                 .get("name")
@@ -282,14 +372,21 @@ impl AgentStore for CursorDesktopStore {
 
         let parent_tail = self.append_bubble_flow(&mut graph, session_id, "", &headers)?;
 
-        if graph.nodes.is_empty() && Self::sub_composer_ids(&composer).is_empty() {
+        let has_subs = !self.merged_sub_ids(&composer, session_id)?.is_empty();
+        if graph.nodes.is_empty() && !has_subs {
             return Err(AgentOpsError::msg(format!(
                 "no bubbles found for composer {session_id} in {}",
                 self.path.display()
             )));
         }
 
-        self.merge_subcomposers(&mut graph, &composer, parent_tail, &mut visited)?;
+        self.merge_subcomposers(
+            &mut graph,
+            &composer,
+            session_id,
+            parent_tail,
+            &mut visited,
+        )?;
 
         if graph.nodes.is_empty() {
             return Err(AgentOpsError::msg(format!(

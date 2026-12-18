@@ -14,4 +14,16 @@ jobs:
         with:
           components: clippy
       - run: cargo test --all-targets
+      - run: cargo test --all-targets --features langgraph-msgpack
       - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --all-targets --features langgraph-msgpack -- -D warnings
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - run: cargo llvm-cov --all-targets --summary-only
+      - run: cargo llvm-cov --all-targets --features langgraph-msgpack --summary-only

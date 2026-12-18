@@ -19,6 +19,7 @@ CLI to **list sessions** and **visualize agent flows** from popular local agent 
 | **opencode** | `~/.local/share/opencode/opencode.db` (and XDG variants) | `session` + `session_message` rows |
 | **antigravity** | `~/.gemini/**/conversations/*.db` | `steps` table sequence |
 | **langgraph** | SQLite files containing `checkpoints` + `writes` tables | Checkpoint chain + `branch:to:*` routing writes as graph edges |
+| **langsmith** | Offline export JSONL/JSON (`~/langsmith_exports`, `LANGSMITH_EXPORT_DIR`) | `child_runs` tree → user / llm / tool / chain nodes |
 
 ## Install
 
@@ -53,7 +54,8 @@ agentops flow <composer-id> --source cursor-desktop
 agentops flow <session-id> --format mermaid
 agentops flow <session-id> --format dot -o flow.dot
 agentops flow <session-id> --format text
-agentops flow <session-id> --format html -o flow.html   # open in browser (Mermaid via CDN)
+agentops flow <session-id> --format html -o flow.html   # self-contained HTML (~2.6MB vendored Mermaid)
+agentops flow <session-id> --format html-offline -o flow-offline.html   # small file; Mermaid source + ASCII tree
 ```
 
 Environment overrides (common):
@@ -92,6 +94,7 @@ Paste Mermaid output into [mermaid.live](https://mermaid.live) or any Markdown v
 
 ```bash
 cargo test --all-targets   # unit + integration + doc-sync
+cargo test --all-targets --features langgraph-msgpack   # LangGraph write blob previews
 cargo clippy --all-targets -- -D warnings
 ```
 
