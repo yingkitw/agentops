@@ -27,6 +27,9 @@ fn transcript_mini_flow_tools_and_mermaid() {
     assert!(mermaid.contains("tool: Read"));
     assert!(mermaid.contains("tool: Grep"));
     assert!(mermaid.contains("ping agentops"));
+    // tools hang under their assistant as a "tool calls" cluster
+    assert!(mermaid.contains("subgraph sg1[\"tool calls\"]"));
+    assert_eq!(mermaid.matches("\"tool: Read\"").count(), 1);
 
     let assistant = graph
         .nodes

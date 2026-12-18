@@ -28,10 +28,14 @@
       stay top-level). SPA renders them as collapsed `<details>` subtools inside the assistant card.
       Real session: 262 top-level turns (was 830), 230 assistants carry 568 subtools, args expand to
       highlighted JSON. Unit tests: `tools_nest_under_assistant`, `orphan_tools_stay_top_level`.
+- [x] Mermaid flow diagram mirrors the nesting (2026-12-18) — assistant tool chains render inside
+      `subgraph sgN["tool calls"]` clusters (`tool_owners()` DFS, same rule as `linearize`; edges
+      unchanged, crossing boundaries). Golden fixture asserts cluster presence; verified in browser:
+      230 clusters / 830 nodes render clean on the real session.
 
 **Test counts** (enforced by `tests/docs_sync.rs` — update these when adding `#[test]`):
 
-- 18 inline unit tests (`src/`)
+- 20 inline unit tests (`src/`)
 - 12 integration tests (`tests/`)
 
 ## Scorecard
