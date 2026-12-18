@@ -153,6 +153,29 @@
       font-size: 0.8rem;
       line-height: 1.45;
     }
+    .turn pre.plain { padding: 0; background: transparent; }
+    .turn pre.code {
+      background: #10151d;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.6rem 0.75rem;
+      margin: 0.35rem 0;
+      overflow-x: auto;
+      white-space: pre;
+      word-break: normal;
+    }
+    .turn .code code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      line-height: 1.5;
+    }
+    /* minimal dark token palette (highlight.js class names) */
+    .hljs-keyword, .hljs-selector-tag, .hljs-section { color: #ff7b72; }
+    .hljs-string, .hljs-regexp, .hljs-addition { color: #a5d6ff; }
+    .hljs-number, .hljs-literal, .hljs-attr, .hljs-property { color: #79c0ff; }
+    .hljs-comment, .hljs-quote, .hljs-deletion { color: #8b949e; font-style: italic; }
+    .hljs-title, .hljs-title.function_, .hljs-name { color: #d2a8ff; }
+    .hljs-built_in, .hljs-type, .hljs-meta, .hljs-symbol, .hljs-variable.language_ { color: #ffa657; }
     .turn .headline { font-size: 0.85rem; margin-bottom: 0.25rem; }
     #diagram-wrap {
       background: var(--panel);
@@ -226,8 +249,72 @@
       return String(k).replace(/_/g, "-");
     }
 
-    function turnBody(t) {
+    function bodyText(t) {
       return (t.detail && t.detail.trim()) ? t.detail : t.label;
+    }
+
+    function looksJson(s) {
+      const t = String(s).trimStart();
+      return t.startsWith("{") || t.startsWith("[");
+    }
+
+    // Tool details arrive as "Tool: <name>\n<args>" — the label/role already say
+    // which tool this is, so drop the duplicated first line.
+    function stripToolPrefix(t, text) {
+      if (String(t.kind) !== "tool") return text;
+      const nl = text.indexOf("\n");
+      if (nl > 0 && /^Tool( result)?\b/.test(text.slice(0, nl))) return text.slice(nl + 1);
+      return text;
+    }
+
+    // Split a turn body into plain-text and fenced-code (```lang) segments.
+    function renderBody(t) {
+      const raw = stripToolPrefix(t, bodyText(t));
+      const isTool = String(t.kind) === "tool";
+      const parts = [];
+      const fence = /```([\w+#.-]*)[^\S\n]*\n([\s\S]*?)```/g;
+      let last = 0, m;
+      while ((m = fence.exec(raw)) !== null) {
+        if (m.index > last) parts.push({ code: false, s: raw.slice(last, m.index) });
+        parts.push({ code: true, lang: m[1] || "", s: m[2] });
+        last = fence.lastIndex;
+      }
+      if (last < raw.length) parts.push({ code: false, s: raw.slice(last) });
+      if (!parts.length) parts.push({ code: false, s: raw });
+
+      return parts.map((p) => {
+        const toolJson = !p.code && isTool && looksJson(p.s);
+        if (p.code || toolJson) {
+          const lang = (p.code && p.lang) || (looksJson(p.s) ? "json" : "");
+          const cls = lang ? ` language-${lang}` : "";
+          return `<pre class="code"><code class="hljs${cls}">${esc(p.s.replace(/\n+$/, ""))}</code></pre>`;
+        }
+        return `<pre class="plain">${esc(p.s)}</pre>`;
+      }).join("");
+    }
+
+    // Progressive enhancement only: if the CDN is unreachable the code blocks
+    // stay as readable plain text and the conversation is unaffected.
+    let hljsReady = null;
+    function ensureHljs() {
+      if (hljsReady === null) {
+        hljsReady = import("https://cdn.jsdelivr.net/npm/highlight.js@11/+esm")
+          .then((mod) => mod.default)
+          .catch(() => { hljsReady = null; return null; });
+      }
+      return hljsReady;
+    }
+
+    async function highlightPanel() {
+      const codes = panelConv.querySelectorAll("pre.code code:not([data-hl])");
+      if (!codes.length) return;
+      const hljs = await ensureHljs();
+      if (!hljs) return;
+      codes.forEach((code) => {
+        code.setAttribute("data-hl", "1");
+        if ((code.textContent || "").length > 20000) return; // too big, keep plain
+        try { hljs.highlightElement(code); } catch { /* keep plain */ }
+      });
     }
 
     function renderTurns(turns) {
@@ -236,16 +323,16 @@
         return;
       }
       panelConv.innerHTML = turns.map((t) => {
-        const body = esc(turnBody(t));
         const role = esc(String(t.kind));
         const headline = t.detail && t.label !== t.detail
           ? `<div class="headline">${esc(t.label)}</div>` : "";
         return `<article class="turn ${kindClass(t.kind)}">
           <div class="role">${role}</div>
           ${headline}
-          <pre>${body}</pre>
+          ${renderBody(t)}
         </article>`;
       }).join("");
+      highlightPanel();
     }
 
     async function ensureMermaid() {

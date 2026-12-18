@@ -18,6 +18,11 @@
       crate): Mermaid silently rendered an EMPTY diagram past v11 defaults; fixed with
       `maxTextSize: 1_000_000`, `maxEdges: 20_000`, `flowchart.useMaxWidth: false` (natural size +
       scroll). Verified in headless browser: 739 `g.node` in SVG, conversation + flow both usable.
+- [x] Web view syntax highlighting (2026-12-18): tool-argument JSON renders as highlighted code
+      blocks (duplicate `Tool:` prefix line stripped), markdown fenced code in messages highlighted
+      via lazy highlight.js (`+esm` CDN URL, graceful plain fallback offline). Verified on the real
+      session: 578 code blocks (568 json / 9 bash / 1 text), 6,190 tokens, offline CDN keeps all
+      turns readable.
 
 **Test counts** (enforced by `tests/docs_sync.rs` — update these when adding `#[test]`):
 
