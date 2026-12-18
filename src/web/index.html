@@ -154,6 +154,38 @@
       line-height: 1.45;
     }
     .turn pre.plain { padding: 0; background: transparent; }
+    /* tool sub-items nested inside an assistant turn */
+    .turn .tools {
+      margin-top: 0.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+    details.subtool {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.18);
+    }
+    details.subtool summary {
+      cursor: pointer;
+      padding: 0.35rem 0.6rem;
+      font-size: 0.78rem;
+      color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      list-style: none;
+      user-select: none;
+    }
+    details.subtool summary::-webkit-details-marker { display: none; }
+    details.subtool summary::before {
+      content: "▸";
+      color: var(--muted);
+      margin-right: 0.45rem;
+    }
+    details.subtool[open] summary::before { content: "▾"; }
+    details.subtool[open] summary { border-bottom: 1px solid var(--border); }
+    details.subtool .subtool-body { padding: 0.4rem 0.55rem; }
+    details.subtool .subtool-body pre { margin: 0; }
+    details.subtool .subtool-body pre.plain { padding: 0; background: transparent; }
     .turn pre.code {
       background: #10151d;
       border: 1px solid var(--border);
@@ -317,21 +349,34 @@
       });
     }
 
+    function renderSubtool(c) {
+      return `<details class="subtool">
+        <summary>${esc(c.label)}</summary>
+        <div class="subtool-body">${renderBody(c)}</div>
+      </details>`;
+    }
+
+    function renderTurn(t) {
+      const role = esc(String(t.kind));
+      const headline = t.detail && t.label !== t.detail
+        ? `<div class="headline">${esc(t.label)}</div>` : "";
+      const body = renderBody(t);
+      const children = (t.children && t.children.length)
+        ? `<div class="tools">${t.children.map(renderSubtool).join("")}</div>` : "";
+      return `<article class="turn ${kindClass(t.kind)}">
+        <div class="role">${role}</div>
+        ${headline}
+        ${body}
+        ${children}
+      </article>`;
+    }
+
     function renderTurns(turns) {
       if (!turns.length) {
         panelConv.innerHTML = "<p class='muted' style='color:var(--muted)'>No turns parsed for this session.</p>";
         return;
       }
-      panelConv.innerHTML = turns.map((t) => {
-        const role = esc(String(t.kind));
-        const headline = t.detail && t.label !== t.detail
-          ? `<div class="headline">${esc(t.label)}</div>` : "";
-        return `<article class="turn ${kindClass(t.kind)}">
-          <div class="role">${role}</div>
-          ${headline}
-          ${renderBody(t)}
-        </article>`;
-      }).join("");
+      panelConv.innerHTML = turns.map(renderTurn).join("");
       highlightPanel();
     }
 

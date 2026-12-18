@@ -23,10 +23,15 @@
       via lazy highlight.js (`+esm` CDN URL, graceful plain fallback offline). Verified on the real
       session: 578 code blocks (568 json / 9 bash / 1 text), 6,190 tokens, offline CDN keeps all
       turns readable.
+- [x] Web view: tool calls are sub-items of their assistant turn (2026-12-18) — `linearize()` nests
+      consecutive tool turns into `ConversationTurn.children` (graph-edge derived; orphan tool roots
+      stay top-level). SPA renders them as collapsed `<details>` subtools inside the assistant card.
+      Real session: 262 top-level turns (was 830), 230 assistants carry 568 subtools, args expand to
+      highlighted JSON. Unit tests: `tools_nest_under_assistant`, `orphan_tools_stay_top_level`.
 
 **Test counts** (enforced by `tests/docs_sync.rs` — update these when adding `#[test]`):
 
-- 16 inline unit tests (`src/`)
+- 18 inline unit tests (`src/`)
 - 12 integration tests (`tests/`)
 
 ## Scorecard
