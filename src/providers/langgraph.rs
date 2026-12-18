@@ -83,6 +83,7 @@ impl AgentStore for LangGraphStore {
                 id: node_id.clone(),
                 label: format!("checkpoint {ckpt_id}"),
                 kind: NodeKind::Checkpoint,
+                detail: None,
             });
             id_to_node.insert(ckpt_id.clone(), node_id.clone());
 
@@ -126,6 +127,7 @@ impl AgentStore for LangGraphStore {
                     id: to_node_id.clone(),
                     label: format!("→ {target}"),
                     kind: NodeKind::GraphNode,
+                    detail: None,
                 });
             }
             graph.push_labeled_edge(&from, &to_node_id, target);

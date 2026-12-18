@@ -6,7 +6,7 @@ use walkdir::WalkDir;
 
 use crate::error::{AgentOpsError, Result};
 use crate::json_util::parse_json_value;
-use crate::model::{FlowGraph, FlowNode, NodeKind, SessionMeta};
+use crate::model::{FlowGraph, SessionMeta};
 use crate::store::AgentStore;
 
 const ROLE_USER: &str = "user";
@@ -100,18 +100,23 @@ impl CursorCliStore {
         Ok(messages)
     }
 
-    fn user_label(value: &serde_json::Value) -> String {
+    fn user_text_detail(value: &serde_json::Value) -> String {
         match value.get("content") {
-            Some(serde_json::Value::String(s)) => truncate_label(s, 80),
+            Some(serde_json::Value::String(s)) => s.clone(),
             Some(serde_json::Value::Array(blocks)) => {
+                let mut parts = Vec::new();
                 for block in blocks {
                     if block.get("type").and_then(|t| t.as_str()) == Some("text") {
                         if let Some(t) = block.get("text").and_then(|x| x.as_str()) {
-                            return truncate_label(t, 80);
+                            parts.push(t);
                         }
                     }
                 }
-                "(user)".to_string()
+                if parts.is_empty() {
+                    "(user)".to_string()
+                } else {
+                    parts.join("\n\n")
+                }
             }
             _ => "(user)".to_string(),
         }
@@ -132,36 +137,36 @@ impl CursorCliStore {
                     return;
                 }
                 let id = node_base.clone();
-                graph.nodes.push(FlowNode {
-                    id: id.clone(),
-                    label: Self::user_label(value),
-                    kind: NodeKind::User,
-                });
+                let full = Self::user_text_detail(value);
+                graph.nodes.push(crate::providers::cursor_transcript::flow_user(
+                    &id,
+                    full.as_str(),
+                ));
                 if let Some(p) = prev {
                     graph.push_sequential_edge(p, &id);
                 }
                 *prev = Some(id);
             }
             ROLE_ASSISTANT => {
-                let hub = format!("{node_base}-assistant");
-                graph.nodes.push(FlowNode {
-                    id: hub.clone(),
-                    label: "assistant".to_string(),
-                    kind: NodeKind::Assistant,
-                });
-                if let Some(p) = prev {
-                    graph.push_sequential_edge(p, &hub);
-                }
-                let mut last = hub;
-                let blocks = value
+                let blocks: Vec<serde_json::Value> = value
                     .get("content")
                     .and_then(|c| c.as_array())
                     .cloned()
                     .unwrap_or_default();
+                let hub = format!("{node_base}-assistant");
+                let body = crate::providers::cursor_transcript::format_content_array(&blocks);
+                graph.nodes.push(crate::providers::cursor_transcript::flow_assistant(
+                    &hub,
+                    if body.is_empty() { "(tools)" } else { &body },
+                ));
+                if let Some(p) = prev {
+                    graph.push_sequential_edge(p, &hub);
+                }
+                let mut last = hub;
                 let mut tool_idx = 0usize;
-                for block in blocks {
+                for block in &blocks {
                     let ty = block.get("type").and_then(|t| t.as_str()).unwrap_or("");
-                    if ty == "tool-call" {
+                    if ty == "tool-call" || ty == "tool_use" {
                         let name = block
                             .get("toolName")
                             .or_else(|| block.get("name"))
@@ -169,11 +174,12 @@ impl CursorCliStore {
                             .unwrap_or("tool");
                         let id = format!("{node_base}-tool-{tool_idx}");
                         tool_idx += 1;
-                        graph.nodes.push(FlowNode {
-                            id: id.clone(),
-                            label: format!("tool: {name}"),
-                            kind: NodeKind::Tool,
-                        });
+                        graph.nodes.push(crate::providers::cursor_transcript::flow_tool(
+                            &id,
+                            name,
+                            crate::providers::cursor_transcript::tool_use_detail(block)
+                                .or_else(|| Some(block.to_string())),
+                        ));
                         graph.push_sequential_edge(&last, &id);
                         last = id;
                     }
@@ -186,11 +192,11 @@ impl CursorCliStore {
                     .and_then(|n| n.as_str())
                     .unwrap_or("tool result");
                 let id = node_base.clone();
-                graph.nodes.push(FlowNode {
-                    id: id.clone(),
-                    label: format!("tool result: {name}"),
-                    kind: NodeKind::Tool,
-                });
+                graph.nodes.push(crate::providers::cursor_transcript::flow_tool(
+                    &id,
+                    name,
+                    Some(value.to_string()),
+                ));
                 if let Some(p) = prev {
                     graph.push_sequential_edge(p, &id);
                 }
@@ -266,18 +272,6 @@ impl AgentStore for CursorCliStore {
         }
 
         Ok(graph)
-    }
-}
-
-fn truncate_label(s: &str, max: usize) -> String {
-    let flat: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if flat.chars().count() <= max {
-        flat
-    } else {
-        format!(
-            "{}…",
-            flat.chars().take(max.saturating_sub(1)).collect::<String>()
-        )
     }
 }
 

@@ -12,6 +12,9 @@
       --text: #e7ecf3;
       --muted: #9aa7b5;
       --accent: #6cb6ff;
+      --user-bg: #1e2a3d;
+      --asst-bg: #1a2838;
+      --tool-bg: #252035;
       --row-hover: #243044;
     }
     * { box-sizing: border-box; }
@@ -46,44 +49,112 @@
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: minmax(280px, 38%) 1fr;
+      grid-template-columns: minmax(260px, 34%) 1fr;
       min-height: 0;
     }
     #list-wrap {
       border-right: 1px solid var(--border);
       overflow: auto;
-      background: var(--bg);
     }
     table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
     th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--border); }
-    th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; }
+    th { position: sticky; top: 0; background: var(--panel); color: var(--muted); }
     tr { cursor: pointer; }
     tr:hover td { background: var(--row-hover); }
     tr.active td { background: var(--row-hover); box-shadow: inset 3px 0 0 var(--accent); }
     td.num { color: var(--muted); width: 2.5rem; }
-    td.source { white-space: nowrap; color: var(--accent); }
-    td.title { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #viewer {
+    td.source { color: var(--accent); white-space: nowrap; }
+    td.title { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #detail {
+      display: flex;
+      flex-direction: column;
       min-height: 0;
-      background: var(--panel);
-    }
-    #viewer iframe {
-      width: 100%;
-      height: 100%;
-      border: none;
       background: var(--bg);
     }
-    #empty {
+    #detail-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      flex-shrink: 0;
+    }
+    #session-title {
+      flex: 1;
+      font-size: 0.9rem;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tabs button {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.35rem 0.65rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .tabs button.active {
+      color: var(--text);
+      border-color: var(--accent);
+      background: var(--row-hover);
+    }
+    #panels { flex: 1; min-height: 0; position: relative; }
+    .panel {
+      position: absolute;
+      inset: 0;
+      overflow: auto;
+      display: none;
+      padding: 0.75rem;
+    }
+    .panel.active { display: block; }
+    #empty-detail {
       display: flex;
       align-items: center;
       justify-content: center;
       height: 100%;
       color: var(--muted);
       padding: 2rem;
-      text-align: center;
     }
-    @media (max-width: 800px) {
-      main { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; }
+    .turn {
+      border-radius: 8px;
+      padding: 0.65rem 0.85rem;
+      margin-bottom: 0.65rem;
+      border: 1px solid var(--border);
+    }
+    .turn .role {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+    .turn.user { background: var(--user-bg); }
+    .turn.assistant { background: var(--asst-bg); }
+    .turn.tool { background: var(--tool-bg); }
+    .turn.checkpoint, .turn.graph_node { background: var(--panel); }
+    .turn pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      line-height: 1.45;
+    }
+    .turn .headline { font-size: 0.85rem; margin-bottom: 0.25rem; }
+    #diagram-wrap {
+      background: var(--panel);
+      border-radius: 8px;
+      padding: 1rem;
+      overflow: auto;
+      min-height: 100%;
+    }
+    #diagram-wrap pre { margin: 0; font-size: 0.75rem; }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; grid-template-rows: 40vh 1fr; }
       #list-wrap { border-right: none; border-bottom: 1px solid var(--border); }
     }
   </style>
@@ -92,37 +163,109 @@
   <header>
     <h1>agentops</h1>
     <span class="count" id="count">Loading sessions…</span>
-    <input type="search" id="q" placeholder="Filter by title, id, source…" autocomplete="off" />
-    <select id="source-filter" aria-label="Source">
-      <option value="">All sources</option>
-    </select>
+    <input type="search" id="q" placeholder="Filter…" autocomplete="off" />
+    <select id="source-filter" aria-label="Source"><option value="">All sources</option></select>
   </header>
   <main>
     <div id="list-wrap">
       <table>
-        <thead>
-          <tr><th>#</th><th>source</th><th>session</th><th>title</th></tr>
-        </thead>
+        <thead><tr><th>#</th><th>source</th><th>session</th><th>title</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
-    <div id="viewer">
-      <div id="empty">Select a session to view its flow.</div>
-      <iframe id="frame" title="Flow diagram" hidden></iframe>
+    <div id="detail">
+      <div id="empty-detail">Select a session to read the conversation.</div>
+      <div id="detail-loaded" hidden>
+        <div id="detail-toolbar">
+          <span id="session-title"></span>
+          <div class="tabs">
+            <button type="button" id="tab-conv" class="active">Conversation</button>
+            <button type="button" id="tab-flow">Flow</button>
+          </div>
+        </div>
+        <div id="panels">
+          <div id="panel-conv" class="panel active"></div>
+          <div id="panel-flow" class="panel">
+            <div id="diagram-wrap"><pre class="mermaid"></pre></div>
+          </div>
+        </div>
+      </div>
     </div>
   </main>
-  <script>
+  <script type="module">
     let sessions = [];
+    let mermaidReady = null;
+
     const rowsEl = document.getElementById("rows");
-    const frame = document.getElementById("frame");
-    const empty = document.getElementById("empty");
     const q = document.getElementById("q");
     const sourceFilter = document.getElementById("source-filter");
     const countEl = document.getElementById("count");
+    const emptyDetail = document.getElementById("empty-detail");
+    const detailLoaded = document.getElementById("detail-loaded");
+    const sessionTitle = document.getElementById("session-title");
+    const panelConv = document.getElementById("panel-conv");
+    const panelFlow = document.getElementById("panel-flow");
+    const tabConv = document.getElementById("tab-conv");
+    const tabFlow = document.getElementById("tab-flow");
+    const mermaidPre = document.querySelector("#diagram-wrap pre.mermaid");
 
     function esc(s) {
-      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
+
+    function kindClass(k) {
+      return String(k).replace(/_/g, "-");
+    }
+
+    function turnBody(t) {
+      return (t.detail && t.detail.trim()) ? t.detail : t.label;
+    }
+
+    function renderTurns(turns) {
+      if (!turns.length) {
+        panelConv.innerHTML = "<p class='muted' style='color:var(--muted)'>No turns parsed for this session.</p>";
+        return;
+      }
+      panelConv.innerHTML = turns.map((t) => {
+        const body = esc(turnBody(t));
+        const role = esc(String(t.kind));
+        const headline = t.detail && t.label !== t.detail
+          ? `<div class="headline">${esc(t.label)}</div>` : "";
+        return `<article class="turn ${kindClass(t.kind)}">
+          <div class="role">${role}</div>
+          ${headline}
+          <pre>${body}</pre>
+        </article>`;
+      }).join("");
+    }
+
+    async function ensureMermaid() {
+      if (!mermaidReady) {
+        mermaidReady = import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs")
+          .then((m) => {
+            m.default.initialize({ startOnLoad: false, theme: "dark" });
+            return m.default;
+          });
+      }
+      return mermaidReady;
+    }
+
+    async function renderMermaid(src) {
+      const mermaid = await ensureMermaid();
+      mermaidPre.textContent = src;
+      mermaidPre.removeAttribute("data-processed");
+      await mermaid.run({ nodes: [mermaidPre] });
+    }
+
+    function setTab(which) {
+      const conv = which === "conv";
+      tabConv.classList.toggle("active", conv);
+      tabFlow.classList.toggle("active", !conv);
+      panelConv.classList.toggle("active", conv);
+      panelFlow.classList.toggle("active", !conv);
+    }
+    tabConv.addEventListener("click", () => setTab("conv"));
+    tabFlow.addEventListener("click", () => setTab("flow"));
 
     function filtered() {
       const term = q.value.trim().toLowerCase();
@@ -144,25 +287,38 @@
         <tr data-index="${s.index}">
           <td class="num">${s.index}</td>
           <td class="source">${esc(s.source)}</td>
-          <td>${esc(s.id.length > 36 ? s.id.slice(0, 35) + "…" : s.id)}</td>
+          <td>${esc(s.id.length > 32 ? s.id.slice(0, 31) + "…" : s.id)}</td>
           <td class="title">${esc(s.title || "—")}</td>
         </tr>`).join("");
     }
 
-    function selectIndex(index) {
+    async function selectIndex(index) {
       document.querySelectorAll("#rows tr").forEach((tr) => {
         tr.classList.toggle("active", Number(tr.dataset.index) === index);
       });
-      empty.hidden = true;
-      frame.hidden = false;
-      frame.src = "/view/" + index;
+      emptyDetail.hidden = true;
+      detailLoaded.hidden = false;
+      panelConv.innerHTML = "<p style='color:var(--muted)'>Loading…</p>";
+      sessionTitle.textContent = `Session #${index}`;
+      setTab("conv");
+      try {
+        const r = await fetch("/api/flow/" + index);
+        if (!r.ok) throw new Error(await r.text());
+        const data = await r.json();
+        const title = data.title || data.session_id || `#${index}`;
+        sessionTitle.textContent = `${title} · ${data.source} · ${data.turns?.length || 0} turns`;
+        renderTurns(data.turns || []);
+        await renderMermaid(data.mermaid || "flowchart TD\n  empty[\"no diagram\"]");
+        history.replaceState(null, "", "?index=" + index);
+      } catch (err) {
+        panelConv.innerHTML = `<p style='color:#f88'>${esc(err.message)}</p>`;
+      }
     }
 
     rowsEl.addEventListener("click", (e) => {
       const tr = e.target.closest("tr[data-index]");
       if (tr) selectIndex(Number(tr.dataset.index));
     });
-
     q.addEventListener("input", renderTable);
     sourceFilter.addEventListener("change", renderTable);
 
@@ -170,22 +326,17 @@
       .then((r) => r.json())
       .then((data) => {
         sessions = data.sessions || [];
-        const sources = [...new Set(sessions.map((s) => s.source))].sort();
-        sources.forEach((src) => {
+        [...new Set(sessions.map((s) => s.source))].sort().forEach((src) => {
           const opt = document.createElement("option");
           opt.value = src;
           opt.textContent = src;
           sourceFilter.appendChild(opt);
         });
         renderTable();
-        if (sessions.length && new URLSearchParams(location.search).get("index")) {
-          selectIndex(Number(location.search.get("index")));
-        }
+        const idx = new URLSearchParams(location.search).get("index");
+        if (idx) selectIndex(Number(idx));
       })
-      .catch((err) => {
-        countEl.textContent = "Failed to load sessions";
-        console.error(err);
-      });
+      .catch(() => { countEl.textContent = "Failed to load sessions"; });
   </script>
 </body>
 </html>

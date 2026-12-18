@@ -146,6 +146,7 @@ impl VsCodeChatdataStore {
                 id: id.clone(),
                 label: crate::providers::cursor_transcript::truncate_label(&label, 80),
                 kind,
+                detail: Some(label.clone()),
             });
             if let Some(p) = &prev {
                 edges.push(crate::model::FlowEdge {

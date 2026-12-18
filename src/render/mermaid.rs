@@ -94,6 +94,7 @@ mod tests {
                 id: "turn-0".into(),
                 label: "hello".into(),
                 kind: NodeKind::User,
+                detail: None,
             }],
             edges: vec![],
         };

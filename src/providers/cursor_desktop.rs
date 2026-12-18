@@ -91,54 +91,47 @@ impl CursorDesktopStore {
                         .get("text")
                         .and_then(|t| t.as_str())
                         .unwrap_or("(user)");
-                    graph.nodes.push(FlowNode {
-                        id: node_id.clone(),
-                        label: truncate_label(text, 80),
-                        kind: NodeKind::User,
-                    });
+                    graph.nodes.push(crate::providers::cursor_transcript::flow_user(
+                        &node_id, text,
+                    ));
                 }
                 2 => {
                     if let Some(tool) = bubble.get("toolFormerData") {
                         let tf: ToolFormerData = serde_json::from_value(tool.clone())
-                            .unwrap_or(ToolFormerData {
-                                name: None,
-                                status: None,
-                            });
+                            .unwrap_or(ToolFormerData { name: None });
                         let name = tf.name.as_deref().unwrap_or("tool");
-                        let status = tf.status.as_deref().unwrap_or("");
-                        let label = if status.is_empty() {
-                            format!("tool: {name}")
-                        } else {
-                            format!("tool: {name} ({status})")
-                        };
-                        graph.nodes.push(FlowNode {
-                            id: node_id.clone(),
-                            label,
-                            kind: NodeKind::Tool,
-                        });
+                        let detail = tool
+                            .get("rawArgs")
+                            .and_then(|r| r.as_str())
+                            .map(str::to_string)
+                            .or_else(|| Some(tool.to_string()));
+                        graph.nodes.push(
+                            crate::providers::cursor_transcript::flow_tool(
+                                &node_id,
+                                name,
+                                detail,
+                            ),
+                        );
                         if let Some(prev) = &prev_turn_tail {
                             graph.push_sequential_edge(prev, &node_id);
                         }
                         prev_turn_tail = Some(node_id);
                         continue;
                     }
-                    let text = bubble
+                    let full = bubble
                         .get("text")
                         .and_then(|t| t.as_str())
-                        .filter(|s| !s.is_empty())
-                        .map(|s| truncate_label(s, 80))
-                        .unwrap_or_else(|| "assistant".to_string());
-                    graph.nodes.push(FlowNode {
-                        id: node_id.clone(),
-                        label: text,
-                        kind: NodeKind::Assistant,
-                    });
+                        .unwrap_or("");
+                    graph.nodes.push(crate::providers::cursor_transcript::flow_assistant(
+                        &node_id, full,
+                    ));
                 }
                 _ => {
                     graph.nodes.push(FlowNode {
                         id: node_id.clone(),
                         label: format!("bubble type {}", header.bubble_type),
                         kind: NodeKind::Assistant,
+                        detail: Some(bubble.to_string()),
                     });
                 }
             }
@@ -179,6 +172,7 @@ impl CursorDesktopStore {
                 id: bridge_id.clone(),
                 label: format!("subagent: {}", truncate_label(sub_title, 60)),
                 kind: NodeKind::GraphNode,
+                detail: None,
             });
             if let Some(from) = &attach_from {
                 graph.push_labeled_edge(from, &bridge_id, "subComposer");
@@ -217,7 +211,6 @@ struct BubbleHeader {
 #[derive(Debug, Deserialize)]
 struct ToolFormerData {
     name: Option<String>,
-    status: Option<String>,
 }
 
 impl AgentStore for CursorDesktopStore {

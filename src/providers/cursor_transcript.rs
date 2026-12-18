@@ -146,11 +146,7 @@ impl AgentStore for CursorTranscriptStore {
                         }
                     })
                     .unwrap_or("(user)");
-                graph.nodes.push(FlowNode {
-                    id: turn_id.clone(),
-                    label: truncate_label(text, 80),
-                    kind: NodeKind::User,
-                });
+                graph.nodes.push(flow_user(&turn_id, text));
                 if let Some(p) = &prev {
                     graph.push_sequential_edge(p, &turn_id);
                 }
@@ -160,42 +156,35 @@ impl AgentStore for CursorTranscriptStore {
 
             if role == "assistant" {
                 let mut tool_nodes = Vec::new();
-                let mut has_text = false;
+                let mut text_only = String::new();
                 for item in &content {
                     let ty = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
                     if ty == "text" {
-                        has_text = true;
+                        if let Some(t) = item.get("text").and_then(|x| x.as_str()) {
+                            append_block(&mut text_only, t);
+                        }
                     } else if ty == "tool_use" {
                         let name = item
                             .get("name")
                             .and_then(|n| n.as_str())
                             .unwrap_or("tool");
                         let tool_id = format!("{turn_id}-tool-{}", tool_nodes.len());
-                        tool_nodes.push(FlowNode {
-                            id: tool_id,
-                            label: format!("tool: {name}"),
-                            kind: NodeKind::Tool,
-                        });
+                        tool_nodes.push(flow_tool(&tool_id, name, tool_use_detail(item)));
                     }
                 }
 
-                if has_text && tool_nodes.is_empty() {
-                    graph.nodes.push(FlowNode {
-                        id: turn_id.clone(),
-                        label: "assistant".to_string(),
-                        kind: NodeKind::Assistant,
-                    });
+                if tool_nodes.is_empty() {
+                    graph.nodes.push(flow_assistant(&turn_id, &text_only));
                     if let Some(p) = &prev {
                         graph.push_sequential_edge(p, &turn_id);
                     }
                     prev = Some(turn_id);
-                } else if !tool_nodes.is_empty() {
+                } else {
                     let hub_id = format!("{turn_id}-assistant");
-                    graph.nodes.push(FlowNode {
-                        id: hub_id.clone(),
-                        label: "assistant".to_string(),
-                        kind: NodeKind::Assistant,
-                    });
+                    graph.nodes.push(flow_assistant(
+                        &hub_id,
+                        if text_only.is_empty() { "(tools)" } else { &text_only },
+                    ));
                     if let Some(p) = &prev {
                         graph.push_sequential_edge(p, &hub_id);
                     }
@@ -215,6 +204,105 @@ impl AgentStore for CursorTranscriptStore {
         }
         Ok(graph)
     }
+}
+
+pub(crate) fn flow_user(id: &str, text: &str) -> FlowNode {
+    FlowNode {
+        id: id.to_string(),
+        label: truncate_label(text, 80),
+        detail: Some(text.to_string()),
+        kind: NodeKind::User,
+    }
+}
+
+pub(crate) fn flow_tool(id: &str, name: &str, detail: Option<String>) -> FlowNode {
+    FlowNode {
+        id: id.to_string(),
+        label: format!("tool: {name}"),
+        detail,
+        kind: NodeKind::Tool,
+    }
+}
+
+pub(crate) fn flow_assistant(id: &str, detail: &str) -> FlowNode {
+    let trimmed = detail.trim();
+    let label = if trimmed.is_empty() {
+        "assistant".to_string()
+    } else {
+        truncate_label(trimmed, 80)
+    };
+    FlowNode {
+        id: id.to_string(),
+        label,
+        detail: (!trimmed.is_empty()).then(|| trimmed.to_string()),
+        kind: NodeKind::Assistant,
+    }
+}
+
+/// Human-readable transcript from Anthropic-style `content` blocks.
+pub(crate) fn format_content_array(content: &[serde_json::Value]) -> String {
+    let mut out = String::new();
+    for item in content {
+        let ty = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
+        match ty {
+            "text" => {
+                if let Some(t) = item.get("text").and_then(|x| x.as_str()) {
+                    append_block(&mut out, t);
+                }
+            }
+            "tool_use" | "tool-call" | "tool_call" => {
+                let name = item
+                    .get("name")
+                    .and_then(|n| n.as_str())
+                    .unwrap_or("tool");
+                let input = item.get("input").cloned().unwrap_or(serde_json::Value::Null);
+                let input_str = serde_json::to_string_pretty(&input)
+                    .unwrap_or_else(|_| input.to_string());
+                append_block(&mut out, &format!("Tool: {name}\n{input_str}"));
+            }
+            "tool_result" | "tool-result" => {
+                let name = item
+                    .get("name")
+                    .or_else(|| item.get("tool_use_id"))
+                    .and_then(|n| n.as_str())
+                    .unwrap_or("tool");
+                let body = item
+                    .get("content")
+                    .map(|c| c.to_string())
+                    .or_else(|| item.get("text").and_then(|t| t.as_str()).map(str::to_string))
+                    .unwrap_or_default();
+                append_block(&mut out, &format!("Tool result ({name}):\n{body}"));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+pub(crate) fn tool_use_detail(item: &serde_json::Value) -> Option<String> {
+    let name = item
+        .get("name")
+        .or_else(|| item.get("toolName"))
+        .and_then(|n| n.as_str())
+        .unwrap_or("tool");
+    let input = item
+        .get("input")
+        .or_else(|| item.get("arguments"))
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let input_str =
+        serde_json::to_string_pretty(&input).unwrap_or_else(|_| input.to_string());
+    Some(format!("Tool: {name}\n{input_str}"))
+}
+
+fn append_block(out: &mut String, block: &str) {
+    if block.trim().is_empty() {
+        return;
+    }
+    if !out.is_empty() {
+        out.push_str("\n\n");
+    }
+    out.push_str(block);
 }
 
 pub(crate) fn truncate_label(s: &str, max: usize) -> String {

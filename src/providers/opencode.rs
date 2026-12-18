@@ -4,7 +4,7 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::error::{AgentOpsError, Result};
 use crate::json_util::parse_json_value;
-use crate::model::{FlowGraph, FlowNode, NodeKind, SessionMeta};
+use crate::model::{FlowGraph, SessionMeta};
 use crate::store::AgentStore;
 
 pub struct OpenCodeStore {
@@ -115,23 +115,46 @@ impl AgentStore for OpenCodeStore {
                         .get("text")
                         .and_then(|t| t.as_str())
                         .unwrap_or("(user)");
-                    graph.nodes.push(FlowNode {
-                        id: node_id.clone(),
-                        label: crate::providers::cursor_transcript::truncate_label(label, 80),
-                        kind: NodeKind::User,
-                    });
+                    graph.nodes.push(crate::providers::cursor_transcript::flow_user(
+                        &node_id, label,
+                    ));
                     if let Some(p) = &prev {
                         graph.push_sequential_edge(p, &node_id);
                     }
                     prev = Some(node_id);
                 }
                 "assistant" => {
+                    use crate::providers::cursor_transcript::{
+                        flow_assistant, flow_tool, format_content_array, tool_use_detail,
+                    };
                     let hub = format!("{node_id}-assistant");
-                    graph.nodes.push(FlowNode {
-                        id: hub.clone(),
-                        label: "assistant".to_string(),
-                        kind: NodeKind::Assistant,
-                    });
+                    let content = value
+                        .get("content")
+                        .and_then(|c| c.as_array())
+                        .map(|a| a.as_slice())
+                        .unwrap_or(&[]);
+                    let text = value
+                        .get("text")
+                        .and_then(|t| t.as_str())
+                        .unwrap_or("");
+                    let mut text_only = text.to_string();
+                    if text_only.is_empty() {
+                        for block in content {
+                            if block.get("type").and_then(|t| t.as_str()) == Some("text") {
+                                if let Some(t) =
+                                    block.get("text").and_then(|x| x.as_str())
+                                {
+                                    text_only.push_str(t);
+                                }
+                            }
+                        }
+                    }
+                    let hub_body = if text_only.trim().is_empty() {
+                        "(assistant)"
+                    } else {
+                        text_only.as_str()
+                    };
+                    graph.nodes.push(flow_assistant(&hub, hub_body));
                     if let Some(p) = &prev {
                         graph.push_sequential_edge(p, &hub);
                     }
@@ -146,11 +169,14 @@ impl AgentStore for OpenCodeStore {
                                     .and_then(|n| n.as_str())
                                     .unwrap_or("tool");
                                 let tid = format!("{node_id}-tool-{ti}");
-                                graph.nodes.push(FlowNode {
-                                    id: tid.clone(),
-                                    label: format!("tool: {name}"),
-                                    kind: NodeKind::Tool,
-                                });
+                                let detail = tool_use_detail(block)
+                                    .or_else(|| Some(block.to_string()))
+                                    .or_else(|| {
+                                        (!content.is_empty()).then(|| {
+                                            format_content_array(content)
+                                        })
+                                    });
+                                graph.nodes.push(flow_tool(&tid, name, detail));
                                 graph.push_sequential_edge(&last, &tid);
                                 last = tid;
                             }

@@ -9,7 +9,8 @@ use tiny_http::{Header, Method, Response, Server, StatusCode};
 use crate::catalog::{self, ListedSession};
 use crate::detect::StoreRef;
 use crate::error::{AgentOpsError, Result};
-use crate::render::{self, RenderFormat};
+use crate::render::{self, conversation::ConversationTurn, RenderFormat};
+use crate::render::mermaid;
 use crate::store::{open_store, SourceKind};
 
 const INDEX_HTML: &str = include_str!("index.html");
@@ -83,6 +84,7 @@ impl BrowserState {
         match path {
             "/" | "/index.html" => html_response(INDEX_HTML),
             "/api/sessions" => self.api_sessions(),
+            _ if path.starts_with("/api/flow/") => self.api_flow(path),
             _ if path.starts_with("/view/") => self.view_flow(path),
             _ => text_response(StatusCode(404), "not found"),
         }
@@ -99,6 +101,22 @@ impl BrowserState {
         let body = serde_json::to_string(&SessionsResponse { sessions, total })
             .unwrap_or_else(|_| r#"{"sessions":[],"total":0}"#.into());
         json_response(&body)
+    }
+
+    fn api_flow(&self, path: &str) -> Response<Cursor<Vec<u8>>> {
+        let index_str = path.trim_start_matches("/api/flow/");
+        let index: usize = match index_str.parse() {
+            Ok(n) if n >= 1 => n,
+            _ => return text_response(StatusCode(400), "bad index"),
+        };
+        let entry = match catalog::resolve_by_index(&self.catalog, index) {
+            Ok(e) => e,
+            Err(e) => return text_response(StatusCode(404), &e.to_string()),
+        };
+        match load_flow_api(entry) {
+            Ok(json) => json_response(&json),
+            Err(e) => text_response(StatusCode(500), &e.to_string()),
+        }
     }
 
     fn view_flow(&self, path: &str) -> Response<Cursor<Vec<u8>>> {
@@ -120,10 +138,35 @@ impl BrowserState {
     }
 }
 
-fn load_flow_html(entry: &ListedSession) -> Result<String> {
+fn load_graph(entry: &ListedSession) -> Result<crate::model::FlowGraph> {
     let store = open_store(entry.store_source, Some(&entry.store_path))?;
-    let graph = store.load_flow(&entry.id)?;
+    store.load_flow(&entry.id)
+}
+
+fn load_flow_html(entry: &ListedSession) -> Result<String> {
+    let graph = load_graph(entry)?;
     render::render_graph(&graph, RenderFormat::Html)
+}
+
+#[derive(Serialize)]
+struct FlowApiResponse {
+    title: Option<String>,
+    source: String,
+    session_id: String,
+    mermaid: String,
+    turns: Vec<ConversationTurn>,
+}
+
+fn load_flow_api(entry: &ListedSession) -> Result<String> {
+    let graph = load_graph(entry)?;
+    let resp = FlowApiResponse {
+        title: graph.title.clone(),
+        source: graph.source.clone(),
+        session_id: graph.session_id.clone(),
+        mermaid: mermaid::to_mermaid(&graph),
+        turns: crate::render::conversation::linearize(&graph),
+    };
+    Ok(serde_json::to_string(&resp)?)
 }
 
 pub fn run(store_refs: &[StoreRef], options: ServeOptions) -> Result<()> {

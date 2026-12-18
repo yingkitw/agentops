@@ -27,6 +27,13 @@ fn transcript_mini_flow_tools_and_mermaid() {
     assert!(mermaid.contains("tool: Read"));
     assert!(mermaid.contains("tool: Grep"));
     assert!(mermaid.contains("ping agentops"));
+
+    let assistant = graph
+        .nodes
+        .iter()
+        .find(|n| n.detail.as_deref() == Some("ok"))
+        .expect("assistant reply text in detail");
+    assert_eq!(assistant.kind, agentops::model::NodeKind::Assistant);
 }
 
 #[test]

@@ -23,6 +23,9 @@ pub struct FlowNode {
     pub id: String,
     pub label: String,
     pub kind: NodeKind,
+    /// Full message body (user text, assistant reply, tool args) for detail views.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

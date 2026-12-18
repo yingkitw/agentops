@@ -67,6 +67,7 @@ mod tests {
                 id: "n0".into(),
                 label: "step".into(),
                 kind: NodeKind::User,
+                detail: None,
             }],
             edges: vec![],
         };

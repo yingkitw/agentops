@@ -1,3 +1,4 @@
+pub mod conversation;
 pub mod dot;
 pub mod html;
 pub mod mermaid;

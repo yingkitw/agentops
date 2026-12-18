@@ -6,7 +6,7 @@ use walkdir::WalkDir;
 
 use crate::error::{AgentOpsError, Result};
 use crate::json_util::parse_json_value;
-use crate::model::{FlowGraph, FlowNode, NodeKind, SessionMeta};
+use crate::model::{FlowGraph, SessionMeta};
 use crate::store::AgentStore;
 
 #[derive(Debug, Clone, Copy)]
@@ -233,7 +233,8 @@ fn apply_claude_line(
             .or_else(|| value.get("toolName"))
             .and_then(|n| n.as_str())
             .unwrap_or(ty);
-        push_tool(graph, &node_id, name, prev);
+        let detail = Some(value.to_string());
+        push_tool(graph, &node_id, name, detail, prev);
     }
     if let Some(msg) = value.get("message") {
         let role = msg.get("role").and_then(|r| r.as_str()).unwrap_or("");
@@ -248,7 +249,8 @@ fn apply_claude_line(
                     .get("toolName")
                     .and_then(|n| n.as_str())
                     .unwrap_or("tool");
-                push_tool(graph, &node_id, name, prev);
+                let detail = Some(msg.to_string());
+                push_tool(graph, &node_id, name, detail, prev);
             }
             _ => {}
         }
@@ -301,30 +303,31 @@ fn apply_pi_line(
                 .get("toolName")
                 .and_then(|n| n.as_str())
                 .unwrap_or("tool");
-            push_tool(graph, &node_id, name, prev);
+            let detail = Some(msg.to_string());
+            push_tool(graph, &node_id, name, detail, prev);
         }
         _ => {}
     }
 }
 
 fn push_user(graph: &mut FlowGraph, id: &str, label: &str, prev: &mut Option<String>) {
-    graph.nodes.push(FlowNode {
-        id: id.to_string(),
-        label: crate::providers::cursor_transcript::truncate_label(label, 80),
-        kind: NodeKind::User,
-    });
+    graph.nodes.push(crate::providers::cursor_transcript::flow_user(id, label));
     if let Some(p) = prev.as_ref() {
         graph.push_sequential_edge(p, id);
     }
     *prev = Some(id.to_string());
 }
 
-fn push_tool(graph: &mut FlowGraph, id: &str, name: &str, prev: &mut Option<String>) {
-    graph.nodes.push(FlowNode {
-        id: id.to_string(),
-        label: format!("tool: {name}"),
-        kind: NodeKind::Tool,
-    });
+fn push_tool(
+    graph: &mut FlowGraph,
+    id: &str,
+    name: &str,
+    detail: Option<String>,
+    prev: &mut Option<String>,
+) {
+    graph.nodes.push(crate::providers::cursor_transcript::flow_tool(
+        id, name, detail,
+    ));
     if let Some(p) = prev.as_ref() {
         graph.push_sequential_edge(p, id);
     }
@@ -337,41 +340,63 @@ fn push_assistant_with_tools(
     msg: Option<&serde_json::Value>,
     prev: &mut Option<String>,
 ) {
-    let mut tools = Vec::new();
+    use crate::providers::cursor_transcript::{
+        flow_assistant, flow_tool, format_content_array, tool_use_detail,
+    };
+
+    let mut text_only = String::new();
+    let mut tool_nodes = Vec::new();
     if let Some(m) = msg {
         if let Some(arr) = m.get("content").and_then(|c| c.as_array()) {
             for block in arr {
                 let bt = block.get("type").and_then(|t| t.as_str()).unwrap_or("");
-                if bt == "tool_use" || bt == "tool-call" || bt == "tool_call" {
+                if bt == "text" {
+                    if let Some(t) = block.get("text").and_then(|x| x.as_str()) {
+                        if !text_only.is_empty() {
+                            text_only.push_str("\n\n");
+                        }
+                        text_only.push_str(t);
+                    }
+                } else if bt == "tool_use" || bt == "tool-call" || bt == "tool_call" {
                     let name = block
                         .get("name")
                         .or_else(|| block.get("toolName"))
                         .and_then(|n| n.as_str())
                         .unwrap_or("tool");
-                    tools.push(name.to_string());
+                    let i = tool_nodes.len();
+                    let tid = format!("{base_id}-tool-{i}");
+                    tool_nodes.push(flow_tool(&tid, name, tool_use_detail(block)));
                 }
+            }
+        }
+        if text_only.is_empty() {
+            if let Some(s) = m.get("text").and_then(|t| t.as_str()) {
+                text_only = s.to_string();
+            } else if !tool_nodes.is_empty() {
+                text_only = format_content_array(
+                    m.get("content")
+                        .and_then(|c| c.as_array())
+                        .map(|a| a.as_slice())
+                        .unwrap_or(&[]),
+                );
             }
         }
     }
     let hub = format!("{base_id}-assistant");
-    graph.nodes.push(FlowNode {
-        id: hub.clone(),
-        label: "assistant".to_string(),
-        kind: NodeKind::Assistant,
-    });
+    let hub_body = if text_only.trim().is_empty() && !tool_nodes.is_empty() {
+        "(tools)"
+    } else {
+        text_only.as_str()
+    };
+    graph.nodes.push(flow_assistant(&hub, hub_body));
     if let Some(p) = prev.as_ref() {
         graph.push_sequential_edge(p, &hub);
     }
     let mut last = hub;
-    for (i, name) in tools.iter().enumerate() {
-        let tid = format!("{base_id}-tool-{i}");
-        graph.nodes.push(FlowNode {
-            id: tid.clone(),
-            label: format!("tool: {name}"),
-            kind: NodeKind::Tool,
-        });
-        graph.push_sequential_edge(&last, &tid);
-        last = tid;
+    for tool in tool_nodes {
+        graph.push_sequential_edge(&last, &tool.id);
+        graph.nodes.push(tool);
+        last = graph.nodes.last().unwrap().id.clone();
     }
     *prev = Some(last);
 }

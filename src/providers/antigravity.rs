@@ -143,6 +143,7 @@ impl AgentStore for AntigravityStore {
                 id: id.clone(),
                 label: format!("{name} ({step_type})"),
                 kind,
+                detail: None,
             });
             if let Some(p) = &prev {
                 graph.push_sequential_edge(p, &id);
