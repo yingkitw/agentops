@@ -8,7 +8,7 @@ This document defines the continuous improvement cycle for the **agentops** crat
 .
 ├── src/
 │   ├── lib.rs                    # crate root, module declarations, public re-exports
-│   ├── main.rs                   # CLI entry (clap): sources, list, flow
+│   ├── main.rs                   # CLI entry (clap): sources, list, serve, flow
 │   ├── error.rs                  # AgentOpsError + Result alias (thiserror)
 │   ├── json_util.rs              # serde_json parse with anyrepair fallback
 │   ├── message_text.rs           # parse XML/JSON user blobs → titles + body text
@@ -16,7 +16,10 @@ This document defines the continuous improvement cycle for the **agentops** crat
 │   ├── detect.rs                 # discover stores; cursor paths; classify_path
 │   ├── store.rs                  # SourceKind, AgentStore trait, open_store, session resolve
 │   ├── catalog.rs                # merged numbered session list across StoreRefs
-│   ├── web.rs / web/mod.rs       # local browser (`serve`): tiny_http + `/api/sessions` + `/view/{n}`
+│   ├── providers.rs              # lib.rs module; implementations under providers/
+│   ├── render.rs                 # lib.rs module; implementations under render/
+│   ├── web.rs                    # lib.rs module; implementations under web/
+│   ├── web/mod.rs                # local browser (`serve`): tiny_http + `/api/sessions` + `/api/flow/{n}` + `/view/{n}`
 │   │   └── index.html            # embedded session browser SPA
 │   ├── providers/
 │   │   ├── mod.rs
@@ -40,7 +43,8 @@ This document defines the continuous improvement cycle for the **agentops** crat
 │       ├── mermaid.rs            # flowchart TD
 │       ├── dot.rs                  # Graphviz digraph
 │       ├── html.rs                 # single-page HTML + Mermaid (CDN)
-│       └── text.rs               # ASCII tree walk
+│       ├── conversation.rs         # linearize FlowGraph → API turns (web serve)
+│       └── text.rs                 # ASCII tree walk
 ├── tests/
 │   ├── fixtures/transcript_mini.jsonl
 │   ├── golden_flow.rs            # transcript + cursor-desktop fixture graphs
@@ -58,7 +62,7 @@ This document defines the continuous improvement cycle for the **agentops** crat
 └── AGENTS.md                     # this file — how agents work the backlog
 ```
 
-**Crate modules declared in `lib.rs`**: `catalog.rs`, `detect.rs`, `error.rs`, `json_util.rs`, `model.rs`, `providers.rs` (tree under `providers/`), `render.rs` (tree under `render/`), `store.rs`.
+**Crate modules declared in `lib.rs`**: `catalog`, `detect`, `error`, `json_util`, `message_text`, `model`, `providers/` (tree), `render/` (tree), `store`, `web/`.
 
 ## The Loop
 

@@ -56,10 +56,16 @@ agentops flow <session-id> --format text
 agentops flow <session-id> --format html -o flow.html   # open in browser (Mermaid via CDN)
 ```
 
-Environment overrides:
+Environment overrides (common):
 
+- `AGENTOPS_DB` — default single DB when `--path` is omitted (desktop / langgraph)
 - `CURSOR_DESKTOP_USER_DIR` — Cursor `User` directory (parent of `globalStorage/`)
-- `AGENTOPS_DB` — default database path when `--path` is omitted
+- `CLAUDE_CONFIG_DIR` — Claude Code config root (`projects/` under it holds JSONL)
+- `VSCODE_USER_DIR` — VS Code `User` directory (`…/Code/User`)
+- `IBM_BOB_USER_DIR` or `IBM_BOB_TASKS_DIR` — IBM Bob `User` or `…/ibm.bob-code/tasks`
+- `WINDSURF_WORKSPACE_STORAGE` / `DEVIN_WORKSPACE_STORAGE` — workspaceStorage roots
+
+See [MEMORY.md](./MEMORY.md) for store-format notes and more overrides (`PI_*`, OpenCode XDG, etc.).
 
 ## Example (Mermaid)
 
@@ -78,7 +84,9 @@ Paste Mermaid output into [mermaid.live](https://mermaid.live) or any Markdown v
 
 - [SPEC.md](./SPEC.md) — behavior and CLI contract
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — module layout
-- [TODO.md](./TODO.md) — planned backends
+- [TODO.md](./TODO.md) — backlog and quality items
+- [MEMORY.md](./MEMORY.md) — store formats and parsing conventions
+- [AGENTS.md](./AGENTS.md) — contributor / agent development loop
 
 ## Development
 

@@ -14,9 +14,10 @@ src/
   model.rs             # Session, FlowGraph, NodeKind
   detect.rs            # discover all known agent stores; classify_path for --path
   catalog.rs           # numbered session catalog across stores
-  web/                 # tiny_http + embedded SPA for `serve`
   store.rs             # AgentStore trait + dispatch
-  catalog.rs
+  web/                 # tiny_http + embedded SPA for `serve`
+    mod.rs             # `/`, `/api/sessions`, `/api/flow/{index}`, `/view/{index}`
+    index.html
   providers/
     cursor_desktop.rs
     cursor_transcript.rs
@@ -34,11 +35,15 @@ src/
     antigravity.rs
     langgraph.rs
   render/
+    mod.rs               # RenderFormat, render_graph, write_output
     mermaid.rs
     dot.rs
     text.rs
     html.rs              # single-page HTML; embeds mermaid:: output + jsDelivr module
+    conversation.rs      # linearize graph → ConversationTurn JSON for web API
 ```
+
+`discover_stores()` registers Cursor, transcripts, CLI, JSONL agents (Claude Code, Codex, Pi), VS Code, IBM Bob, Windsurf, Devin, OpenCode, Antigravity, and LangGraph SQLite under common paths; `AGENTOPS_DB` / `--path` override when set.
 
 ## Provider pattern
 

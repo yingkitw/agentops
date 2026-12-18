@@ -50,13 +50,17 @@ _2026-12-18 — after html + subComposer pass_
 | Docs alignment | 5 | SPEC/README/ARCHITECTURE updated |
 | Wiring & ergonomics | 5 | `html` format + `-o flow.html` |
 | Footprint | 5 | No new runtime deps |
-| **Total** | **27/30** | Next: Cursor CLI store or msgpack feature |
+| **Total** | **27/30** | Next: msgpack decode, offline HTML, serve indexing UX |
 
 ## Backends
 
 - [x] Cursor CLI agent store (`~/.cursor/chats`, `store.db` blobs) — `cursor-cli` source + scan under `~/.cursor`
 - [x] Auto-discover all stores + numbered `list` / `flow --index` / `flow --pick`
-- [ ] Claude Code / Codex local session stores (investigate paths)
+- [x] Claude Code / Codex / Pi JSONL (`jsonl_flow` + `claude-code` / `codex` / `pi` sources)
+- [x] VS Code Copilot (`vscode`) — chatSessions JSON + optional `session-store.db`
+- [x] IBM Bob (`ibm-bob`) — `globalStorage/ibm.bob-code/tasks/*/ui_messages.json`
+- [x] Windsurf / Devin (`vscode_chatdata` on workspace `state.vscdb`)
+- [x] OpenCode (`opencode.db`, legacy + v2 message tables)
 - [ ] LangSmith offline export JSON
 
 ## Visualization
@@ -70,9 +74,9 @@ _2026-12-18 — after html + subComposer pass_
 
 ## Quality
 
-- [ ] Web view: `agentops serve` startup takes ~12s on this host (4,196 sessions across 6 stores)
-      with zero feedback before the server answers — print progress ("indexing <store>…") or make
-      catalog load lazy per-request
+- [ ] Web view: `agentops serve` startup can take many seconds with large catalogs (multi-store,
+      thousands of sessions) and zero feedback before the server answers — print progress
+      ("indexing <store>…") or make catalog load lazy per-request
 - [ ] Web view: `updated_at` in `/api/sessions` leaks Rust `Debug` format (`SystemTime { tv_sec: … }`);
       format as ISO-8601 (or epoch secs) at the provider/catalog level and consider an `updated` column
       in the SPA table (sort is currently string-compare on the debug string — fragile)
