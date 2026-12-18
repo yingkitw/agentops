@@ -32,10 +32,15 @@
       `subgraph sgN["tool calls"]` clusters (`tool_owners()` DFS, same rule as `linearize`; edges
       unchanged, crossing boundaries). Golden fixture asserts cluster presence; verified in browser:
       230 clusters / 830 nodes render clean on the real session.
+- [x] Mermaid label escaping for real-world content (2026-12-18) — backticks in agent messages
+      (`<For>` inline code) crashed the lexer silently; `escape_label` now maps `` ` ``→`#96;` and
+      `|`→`#124;` (entity codes). Verified fully offline with vendored Mermaid: 490 nodes / 215
+      clusters render on the pi react→solidjs session that previously failed. Unit test
+      `labels_escape_backticks_and_pipes`.
 
 **Test counts** (enforced by `tests/docs_sync.rs` — update these when adding `#[test]`):
 
-- 31 inline unit tests (`src/`)
+- 32 inline unit tests (`src/`, includes 1 behind a cargo feature flag)
 - 18 integration tests (`tests/`)
 
 ## Scorecard

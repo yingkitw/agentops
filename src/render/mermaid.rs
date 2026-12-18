@@ -162,6 +162,10 @@ fn sanitize_id(id: &str) -> String {
 fn escape_label(s: &str) -> String {
     s.replace('\\', "\\\\")
         .replace('"', "'")
+        // backticks break the lexer (markdown-string delimiter) and `|` breaks
+        // edge labels — use mermaid entity codes so they render literally.
+        .replace('`', "#96;")
+        .replace('|', "#124;")
         .replace(['\n', '\r'], " ")
 }
 
@@ -244,5 +248,34 @@ mod tests {
         let out = to_mermaid(&graph);
         assert!(!out.contains("subgraph"));
         assert!(out.contains("tool: Shell"));
+    }
+
+    #[test]
+    fn labels_escape_backticks_and_pipes() {
+        let mut graph = FlowGraph {
+            session_id: "s".into(),
+            title: None,
+            source: "test".into(),
+            nodes: vec![
+                FlowNode {
+                    id: "a".into(),
+                    label: "`<For>` with primitive str".into(),
+                    kind: NodeKind::Assistant,
+                    detail: None,
+                },
+                FlowNode {
+                    id: "b".into(),
+                    label: "uses |pipe| syntax".into(),
+                    kind: NodeKind::User,
+                    detail: None,
+                },
+            ],
+            edges: vec![],
+        };
+        graph.push_sequential_edge("a", "b");
+        let out = to_mermaid(&graph);
+        assert!(!out.contains('`'), "raw backticks must be escaped");
+        assert!(out.contains("#96;"));
+        assert!(out.contains("#124;"));
     }
 }
