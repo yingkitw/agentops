@@ -1,0 +1,24 @@
+[package]
+name = "agentops"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "CLI to visualize agent flows from popular local agent databases"
+license = "Apache-2.0"
+authors = ["Ying Kit WONG"]
+readme = "README.md"
+
+[dependencies]
+anyhow = "1"
+anyrepair = "0.2"
+clap = { version = "4", features = ["derive"] }
+directories = "6"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+walkdir = "2"
+
+[dev-dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
+tempfile = "3"

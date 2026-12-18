@@ -1,0 +1,74 @@
+# agentops
+
+CLI to **list sessions** and **visualize agent flows** from popular local agent databases.
+
+## Supported stores
+
+| Source | Detection | Flow model |
+| --- | --- | --- |
+| **cursor-desktop** | `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` (and Linux/Windows equivalents) | User → assistant turns; each tool call (`toolFormerData`) is a node |
+| **cursor-transcript** | `~/.cursor/projects/**/agent-transcripts/**/*.jsonl` | User messages; parallel `tool_use` blocks per assistant line |
+| **langgraph** | SQLite files containing `checkpoints` + `writes` tables | Checkpoint chain + `branch:to:*` routing writes as graph edges |
+
+## Install
+
+```bash
+cargo install --path .
+# or
+cargo build --release && cp target/release/agentops ~/.local/bin/
+```
+
+## Usage
+
+```bash
+# Discover local stores
+agentops sources
+
+# List sessions (auto-detect source from path, or pick explicitly)
+agentops list
+agentops list --source cursor-desktop
+agentops list --path ~/.cursor/projects/foo/agent-transcripts
+
+# Render flow as Mermaid (default), Graphviz DOT, or ASCII tree
+agentops flow <session-id> --format mermaid
+agentops flow <session-id> --format dot -o flow.dot
+agentops flow <session-id> --format text
+agentops flow <session-id> --format html -o flow.html   # open in browser (Mermaid via CDN)
+```
+
+Environment overrides:
+
+- `CURSOR_DESKTOP_USER_DIR` — Cursor `User` directory (parent of `globalStorage/`)
+- `AGENTOPS_DB` — default database path when `--path` is omitted
+
+## Example (Mermaid)
+
+```mermaid
+flowchart TD
+  n0["user: migrate react to solidjs"]
+  n1["assistant"]
+  n2["tool: Read"]
+  n0 --> n1
+  n1 --> n2
+```
+
+Paste Mermaid output into [mermaid.live](https://mermaid.live) or any Markdown viewer that supports Mermaid.
+
+## Docs
+
+- [SPEC.md](./SPEC.md) — behavior and CLI contract
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — module layout
+- [TODO.md](./TODO.md) — planned backends
+
+## Development
+
+```bash
+cargo test --all-targets   # unit + integration + doc-sync
+cargo clippy --all-targets -- -D warnings
+```
+
+CI runs the same checks on push/PR (`.github/workflows/ci.yml`).
+
+## License
+
+Apache-2.0

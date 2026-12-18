@@ -1,0 +1,2 @@
+{"role":"user","message":{"content":[{"type":"text","text":"ping agentops"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"ok"},{"type":"tool_use","name":"Read","input":{"path":"README.md"}},{"type":"tool_use","name":"Grep","input":{"pattern":"flow"}}]}}

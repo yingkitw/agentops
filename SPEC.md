@@ -1,0 +1,33 @@
+# agentops specification
+
+## Goals
+
+1. Read-only access to local agent persistence (no network).
+2. Normalize disparate formats into a single **flow graph** (nodes + directed edges).
+3. Emit visualizations suitable for debugging and documentation (Mermaid, DOT, text).
+
+## Flow graph
+
+- **Session**: `id`, optional `title`, `source`, optional `path` hint.
+- **Node**: stable `id`, `label`, `kind` (`user` | `assistant` | `tool` | `checkpoint` | `graph_node`).
+- **Edge**: `from`, `to`, optional `label`.
+
+Sequential conversation steps link each node to the next at the turn level; tool nodes fan out from the parent assistant (or user) bubble and link forward to the next turn.
+
+## CLI
+
+| Command | Description |
+| --- | --- |
+| `sources` | Print detected store paths and source kinds |
+| `list` | Print sessions as `id\t title\t source` |
+| `flow <id>` | Print visualization for one session (`--format mermaid\|dot\|text\|html`) |
+
+Global flags: `--path`, `--source auto|cursor-desktop|cursor-transcript|langgraph`.
+
+Session `id` matching is prefix-friendly when unambiguous.
+
+## Non-goals (v0.1)
+
+- Editing or exporting back to host apps
+- Full msgpack decode of LangGraph checkpoint blobs (metadata and routing only)
+- Hosted web app (standalone `html` export is a single offline-savable file; Mermaid loads from CDN when opened)
