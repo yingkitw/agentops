@@ -23,6 +23,7 @@ pub enum SourceKind {
     Codex,
     Pi,
     Windsurf,
+    #[value(name = "opencode", alias = "open-code")]
     OpenCode,
     Antigravity,
     Devin,
