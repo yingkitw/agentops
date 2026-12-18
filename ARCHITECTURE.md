@@ -27,6 +27,7 @@ src/
     pi_agent.rs
     opencode.rs
     vscode.rs          # VS Code Copilot chatSessions + session-store.db
+    ibm_bob.rs         # IBM Bob globalStorage/ibm.bob-code/tasks (ui_messages.json)
     vscode_chatdata.rs # Windsurf + Devin workspace chatdata
     windsurf.rs
     devin.rs

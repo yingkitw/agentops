@@ -219,6 +219,22 @@ fn stores_for(cli: &Cli) -> anyhow::Result<Vec<detect::StoreRef>> {
         }])
     } else if cli.source == SourceKind::Auto {
         Ok(detect::discover_stores())
+    } else if cli.source == SourceKind::IbmBob {
+        let roots = agentops::providers::ibm_bob::IbmBobStore::discover_task_roots();
+        if roots.is_empty() {
+            Ok(vec![detect::StoreRef {
+                source: cli.source,
+                path: PathBuf::from("."),
+            }])
+        } else {
+            Ok(roots
+                .into_iter()
+                .map(|path| detect::StoreRef {
+                    source: SourceKind::IbmBob,
+                    path,
+                })
+                .collect())
+        }
     } else {
         // Single backend, default path for that backend
         Ok(vec![detect::StoreRef {
@@ -230,8 +246,8 @@ fn stores_for(cli: &Cli) -> anyhow::Result<Vec<detect::StoreRef>> {
 
 fn default_path_for(source: SourceKind) -> Option<PathBuf> {
     use agentops::providers::{
-        antigravity::AntigravityStore, claude_code, codex, devin, opencode::OpenCodeStore,
-        pi_agent, vscode::VsCodeStore, windsurf,
+        antigravity::AntigravityStore, claude_code, codex, devin,
+        ibm_bob::IbmBobStore, opencode::OpenCodeStore, pi_agent, vscode::VsCodeStore, windsurf,
     };
     match source {
         SourceKind::CursorDesktop => detect::cursor_global_db(),
@@ -247,6 +263,7 @@ fn default_path_for(source: SourceKind) -> Option<PathBuf> {
             .next(),
         SourceKind::Devin => devin::default_workspace_storage(),
         SourceKind::VsCode => VsCodeStore::default_user_dir(),
+        SourceKind::IbmBob => IbmBobStore::default_tasks_dir(),
         _ => None,
     }
 }

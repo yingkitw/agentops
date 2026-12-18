@@ -30,6 +30,7 @@ This document defines the continuous improvement cycle for the **agentops** crat
 │   │   ├── opencode.rs           # opencode.db (session + session_message)
 │   │   ├── vscode_chatdata.rs    # Windsurf / Devin workspaceStorage state.vscdb chat keys
 │   │   ├── vscode.rs              # VS Code Copilot chatSessions JSON + session-store.db
+│   │   ├── ibm_bob.rs             # IBM Bob globalStorage/ibm.bob-code/tasks (ui_messages.json)
 │   │   ├── windsurf.rs
 │   │   ├── devin.rs
 │   │   ├── antigravity.rs        # ~/.gemini/**/conversations/*.db (steps)

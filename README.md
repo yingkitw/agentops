@@ -13,6 +13,7 @@ CLI to **list sessions** and **visualize agent flows** from popular local agent 
 | **codex** | `~/.codex/sessions/**/*.jsonl` | Same JSONL flow model as Claude Code |
 | **pi** | `~/.pi/agent/sessions/**/*.jsonl` | Same JSONL flow model |
 | **vscode** | `…/Code/User/workspaceStorage/**/chatSessions/*.json`, `emptyWindowChatSessions`, Copilot `session-store.db` | Copilot chat requests/tools per turn |
+| **ibm-bob** | `…/IBM Bob/User/globalStorage/ibm.bob-code/tasks/{uuid}/ui_messages.json` (+ Insiders, Bob-IDE) | Roo-style Bob tasks: user/assistant, tools, subtasks |
 | **windsurf** | `…/Windsurf/User/workspaceStorage/**/state.vscdb` | Cascade / AI chat JSON in `ItemTable` |
 | **devin** | `…/Devin/User/workspaceStorage/**/state.vscdb` | Same VS Code–style chatdata keys |
 | **opencode** | `~/.local/share/opencode/opencode.db` (and XDG variants) | `session` + `session_message` rows |

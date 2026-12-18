@@ -35,7 +35,7 @@
 
 **Test counts** (enforced by `tests/docs_sync.rs` — update these when adding `#[test]`):
 
-- 20 inline unit tests (`src/`)
+- 21 inline unit tests (`src/`)
 - 12 integration tests (`tests/`)
 
 ## Scorecard

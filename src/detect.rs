@@ -5,6 +5,7 @@ use crate::providers::claude_code;
 use crate::providers::codex;
 use crate::providers::cursor_cli::{self, CursorCliStore};
 use crate::providers::devin;
+use crate::providers::ibm_bob;
 use crate::providers::opencode;
 use crate::providers::pi_agent;
 use crate::providers::vscode_chatdata;
@@ -242,6 +243,15 @@ pub fn discover_stores() -> Vec<StoreRef> {
             },
         );
     }
+    for tasks_root in ibm_bob::IbmBobStore::discover_task_roots() {
+        push_unique(
+            &mut stores,
+            StoreRef {
+                source: SourceKind::IbmBob,
+                path: tasks_root,
+            },
+        );
+    }
     if let Some(p) = opencode::OpenCodeStore::default_db_path() {
         push_unique(
             &mut stores,
@@ -325,6 +335,9 @@ pub fn classify_path(path: &Path) -> Option<SourceKind> {
         if path.ends_with(".cursor/chats") || path.to_string_lossy().contains("/.cursor/chats") {
             return Some(SourceKind::CursorCli);
         }
+        if ibm_bob::is_bob_tasks_root(path) || ibm_bob::is_bob_user_dir(path) {
+            return Some(SourceKind::IbmBob);
+        }
         if vscode::is_vscode_user_dir(path) {
             return Some(SourceKind::VsCode);
         }
@@ -364,6 +377,9 @@ pub fn classify_path(path: &Path) -> Option<SourceKind> {
     }
     if path.extension().is_some_and(|e| e == "json") {
         let s = path.to_string_lossy();
+        if path.file_name().is_some_and(|n| n == "ui_messages.json") {
+            return Some(SourceKind::IbmBob);
+        }
         if s.contains("chatSessions") || s.contains("emptyWindowChatSessions") {
             return Some(SourceKind::VsCode);
         }

@@ -5,6 +5,7 @@ pub mod cursor_cli;
 pub mod cursor_desktop;
 pub mod cursor_transcript;
 pub mod devin;
+pub mod ibm_bob;
 pub mod jsonl_flow;
 pub mod langgraph;
 pub mod opencode;

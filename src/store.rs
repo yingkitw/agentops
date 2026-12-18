@@ -6,7 +6,7 @@ use crate::model::{FlowGraph, SessionMeta};
 use crate::providers::{
     antigravity::AntigravityStore, claude_code, codex, cursor_cli::CursorCliStore,
     cursor_desktop::CursorDesktopStore, cursor_transcript::CursorTranscriptStore, devin,
-    langgraph::LangGraphStore, opencode::OpenCodeStore, pi_agent, vscode, windsurf,
+    ibm_bob, langgraph::LangGraphStore, opencode::OpenCodeStore, pi_agent, vscode, windsurf,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, clap::ValueEnum)]
@@ -29,6 +29,8 @@ pub enum SourceKind {
     VsCode,
     Antigravity,
     Devin,
+    #[value(name = "ibm-bob", alias = "bob")]
+    IbmBob,
     Langgraph,
 }
 
@@ -47,6 +49,7 @@ impl SourceKind {
             Self::VsCode => "vscode",
             Self::Antigravity => "antigravity",
             Self::Devin => "devin",
+            Self::IbmBob => "ibm-bob",
             Self::Langgraph => "langgraph",
         }
     }
@@ -142,6 +145,13 @@ pub fn open_store(source: SourceKind, path: Option<&Path>) -> Result<Box<dyn Age
                 .or_else(devin::default_workspace_storage)
                 .ok_or_else(|| AgentOpsError::msg("devin workspaceStorage not found"))?;
             Ok(devin::open(path))
+        }
+        SourceKind::IbmBob => {
+            let path = path
+                .map(PathBuf::from)
+                .or_else(ibm_bob::IbmBobStore::default_tasks_dir)
+                .ok_or_else(|| AgentOpsError::msg("IBM Bob tasks dir not found"))?;
+            Ok(ibm_bob::open(path))
         }
         SourceKind::Langgraph => {
             let path = path
