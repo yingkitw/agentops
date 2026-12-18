@@ -4,8 +4,8 @@ use crate::detect::{self, StoreRef};
 use crate::error::{AgentOpsError, Result};
 use crate::model::{FlowGraph, SessionMeta};
 use crate::providers::{
-    cursor_desktop::CursorDesktopStore, cursor_transcript::CursorTranscriptStore,
-    langgraph::LangGraphStore,
+    cursor_cli::CursorCliStore, cursor_desktop::CursorDesktopStore,
+    cursor_transcript::CursorTranscriptStore, langgraph::LangGraphStore,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, clap::ValueEnum)]
@@ -15,6 +15,8 @@ pub enum SourceKind {
     CursorDesktop,
     #[value(name = "cursor-transcript")]
     CursorTranscript,
+    #[value(name = "cursor-cli")]
+    CursorCli,
     Langgraph,
 }
 
@@ -24,6 +26,7 @@ impl SourceKind {
             Self::Auto => "auto",
             Self::CursorDesktop => "cursor-desktop",
             Self::CursorTranscript => "cursor-transcript",
+            Self::CursorCli => "cursor-cli",
             Self::Langgraph => "langgraph",
         }
     }
@@ -52,6 +55,13 @@ pub fn open_store(source: SourceKind, path: Option<&Path>) -> Result<Box<dyn Age
             });
             let path = path.ok_or_else(|| AgentOpsError::msg("cursor-transcript root not found"))?;
             Ok(Box::new(CursorTranscriptStore::open(path)?))
+        }
+        SourceKind::CursorCli => {
+            let path = path
+                .map(PathBuf::from)
+                .or_else(CursorCliStore::default_chats_dir)
+                .ok_or_else(|| AgentOpsError::msg("cursor-cli path not found"))?;
+            Ok(Box::new(CursorCliStore::open(path)?))
         }
         SourceKind::Langgraph => {
             let path = path

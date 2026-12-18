@@ -21,13 +21,19 @@ cargo build --release && cp target/release/agentops ~/.local/bin/
 ## Usage
 
 ```bash
-# Discover local stores
+# Discover every local store (IDE DB, transcripts, CLI chats, LangGraph SQLite, …)
 agentops sources
 
-# List sessions (auto-detect source from path, or pick explicitly)
+# Numbered catalog across all discovered stores
 agentops list
+
+# Choose by list number or interactive prompt
+agentops flow --index 3 --format html -o flow.html
+agentops flow --pick
+
+# Or target one store / session id
 agentops list --source cursor-desktop
-agentops list --path ~/.cursor/projects/foo/agent-transcripts
+agentops flow <composer-id> --source cursor-desktop
 
 # Render flow as Mermaid (default), Graphviz DOT, or ASCII tree
 agentops flow <session-id> --format mermaid

@@ -19,12 +19,14 @@ Sequential conversation steps link each node to the next at the turn level; tool
 | Command | Description |
 | --- | --- |
 | `sources` | Print detected store paths and source kinds |
-| `list` | Print sessions as `id\t title\t source` |
-| `flow <id>` | Print visualization for one session (`--format mermaid\|dot\|text\|html`) |
+| `list` | Numbered catalog: all sessions from every discovered store |
+| `flow [<id>]` | Render a session (`--format mermaid\|dot\|text\|html`) |
 
-Global flags: `--path`, `--source auto|cursor-desktop|cursor-transcript|langgraph`.
+Global flags: `--path`, `--source auto|cursor-desktop|cursor-transcript|cursor-cli|langgraph`, `--index <n>` (from `list`).
 
-Session `id` matching is prefix-friendly when unambiguous.
+Session selection: **`--index`** (1-based row from `list`), **`flow --pick`** (interactive), or **`flow <id>`** (prefix match; ambiguous prefixes list matching rows and ask for `--index`).
+
+`discover_stores()` scans: Cursor global `state.vscdb`, `~/.cursor/projects` transcripts, `~/.cursor/chats` and nested `store.db`, LangGraph SQLite under `~/.cursor` and common cache dirs, plus `AGENTOPS_DB`.
 
 ## Non-goals (v0.1)
 

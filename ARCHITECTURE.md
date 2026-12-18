@@ -1,6 +1,8 @@
 # Architecture
 
-The `lib.rs` modules are `detect`, `error`, `json_util`, `model`, `providers`, `render`, and `store`. Nested code lives under `providers/` and `render/` (`providers::`, `render::`).
+The `lib.rs` modules are `catalog`, `detect`, `error`, `json_util`, `model`, `providers`, `render`, and `store`. Nested code lives under `providers/` and `render/` (`providers::`, `render::`).
+
+`catalog` merges sessions from every `StoreRef` into a numbered list for `list` / `flow --index`.
 
 ```
 src/

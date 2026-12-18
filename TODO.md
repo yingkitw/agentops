@@ -12,8 +12,8 @@
 
 **Test counts** (enforced by `tests/docs_sync.rs` — update these when adding `#[test]`):
 
-- 6 inline unit tests (`src/`)
-- 11 integration tests (`tests/`)
+- 8 inline unit tests (`src/`)
+- 12 integration tests (`tests/`)
 
 ## Scorecard
 
@@ -31,7 +31,8 @@ _2026-12-18 — after html + subComposer pass_
 
 ## Backends
 
-- [ ] Cursor CLI agent store (`~/.cursor/chats`) — path absent on dev machine; investigate txcript `cursor.md`
+- [x] Cursor CLI agent store (`~/.cursor/chats`, `store.db` blobs) — `cursor-cli` source + scan under `~/.cursor`
+- [x] Auto-discover all stores + numbered `list` / `flow --index` / `flow --pick`
 - [ ] Claude Code / Codex local session stores (investigate paths)
 - [ ] LangSmith offline export JSON
 

@@ -1,6 +1,8 @@
+use std::io::{self, Write};
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
+use agentops::catalog::{self, ListedSession};
 use agentops::detect;
 use agentops::render::{self, RenderFormat};
 use agentops::store::{self, SourceKind};
@@ -18,21 +20,29 @@ struct Cli {
     /// Store backend
     #[arg(long, global = true, value_enum, default_value_t = SourceKind::Auto)]
     source: SourceKind,
+
+    /// Pick session by number from `agentops list` (1-based)
+    #[arg(long, global = true)]
+    index: Option<usize>,
 }
 
 #[derive(Subcommand)]
 enum Commands {
     /// List detected local agent stores
     Sources,
-    /// List sessions in a store
+    /// List sessions across all discovered stores (numbered for `flow --index`)
     List,
     /// Render the flow graph for a session
     Flow {
-        session_id: String,
+        /// Session id or prefix (or use --index / --pick)
+        session_id: Option<String>,
         #[arg(long, value_enum, default_value_t = RenderFormat::Mermaid)]
         format: RenderFormat,
         #[arg(short, long)]
         output: Option<PathBuf>,
+        /// Print numbered list and read your choice from stdin
+        #[arg(long)]
+        pick: bool,
     },
 }
 
@@ -41,64 +51,128 @@ fn main() -> anyhow::Result<()> {
 
     match cli.command {
         Commands::Sources => {
-            for store in detect::discover_stores() {
-                println!("{}\t{}", store.source.as_str(), store.path.display());
+            let stores = stores_for(&cli)?;
+            if stores.is_empty() {
+                println!("No agent stores found. Set AGENTOPS_DB or install Cursor / LangGraph data.");
+                return Ok(());
+            }
+            for store in &stores {
+                let count = store::open_store(store.source, Some(&store.path))
+                    .and_then(|s| s.list_sessions())
+                    .map(|v| v.len())
+                    .unwrap_or(0);
+                println!(
+                    "{}\t{}\tsessions={count}",
+                    store.source.as_str(),
+                    catalog::display_path(&store.path)
+                );
             }
         }
         Commands::List => {
-            let stores = stores_for(&cli)?;
-            if stores.len() == 1 && cli.source == SourceKind::Auto && cli.path.is_none() {
-                let store = store::open_store(stores[0].source, Some(&stores[0].path))?;
-                for meta in store.list_sessions()? {
-                    print_line(&meta);
-                }
-            } else if let Some(path) = &cli.path {
-                let store = store::open_store(cli.source, Some(path))?;
-                for meta in store.list_sessions()? {
-                    print_line(&meta);
-                }
-            } else {
-                for store_ref in &stores {
-                    let store = store::open_store(store_ref.source, Some(&store_ref.path))?;
-                    for meta in store.list_sessions()? {
-                        print_line(&meta);
-                    }
-                }
-            }
+            print_catalog(&cli)?;
         }
         Commands::Flow {
             ref session_id,
             format,
             ref output,
+            pick,
         } => {
-            let stores = stores_for(&cli)?;
-            let (flow_store, full_id) = if cli.path.is_some() || stores.len() == 1 {
-                let store_ref = if let Some(path) = &cli.path {
-                    let kind = detect::classify_path(path).unwrap_or(cli.source);
-                    detect::StoreRef {
-                        source: if kind == SourceKind::Auto {
-                            cli.source
-                        } else {
-                            kind
-                        },
-                        path: path.clone(),
-                    }
-                } else {
-                    stores[0].clone()
-                };
-                let s = store::open_store(store_ref.source, Some(&store_ref.path))?;
-                let full = resolve_id(&*s, session_id)?;
-                (s, full)
-            } else {
-                store::resolve_session(&stores, session_id)?
-            };
-            let graph = flow_store.load_flow(&full_id)?;
+            let entry = resolve_flow_target(&cli, session_id.clone(), pick)?;
+            let store = store::open_store(entry.store_source, Some(&entry.store_path))?;
+            let graph = store.load_flow(&entry.id)?;
             let rendered = render::render_graph(&graph, format)?;
             render::write_output(output.as_deref(), &rendered)?;
         }
     }
 
     Ok(())
+}
+
+fn resolve_flow_target(
+    cli: &Cli,
+    session_id: Option<String>,
+    pick: bool,
+) -> anyhow::Result<ListedSession> {
+    if let Some(index) = cli.index {
+        let catalog = load_catalog(cli)?;
+        return Ok(catalog::resolve_by_index(&catalog, index)?.clone());
+    }
+    if pick || session_id.is_none() {
+        let catalog = load_catalog(cli)?;
+        if catalog.is_empty() {
+            anyhow::bail!("no sessions found");
+        }
+        print_catalog_entries(&catalog);
+        print!("Choose session # (1–{}): ", catalog.len());
+        io::stdout().flush()?;
+        let mut line = String::new();
+        io::stdin().read_line(&mut line)?;
+        let index: usize = line
+            .trim()
+            .parse()
+            .map_err(|_| anyhow::anyhow!("enter a number from the list"))?;
+        return Ok(catalog::resolve_by_index(&catalog, index)?.clone());
+    }
+    let id = session_id.unwrap();
+    let catalog = load_catalog(cli)?;
+    Ok(catalog::resolve_by_session_id(&catalog, &id)?.clone())
+}
+
+fn load_catalog(cli: &Cli) -> anyhow::Result<Vec<ListedSession>> {
+    let stores = stores_for(&cli)?;
+    Ok(catalog::list_session_catalog(&stores)?)
+}
+
+fn print_catalog(cli: &Cli) -> anyhow::Result<()> {
+    let stores = stores_for(&cli)?;
+    if stores.is_empty() {
+        println!("No stores discovered.");
+        return Ok(());
+    }
+    let catalog = catalog::list_session_catalog(&stores)?;
+    if catalog.is_empty() {
+        println!("Stores found but no sessions inside them.");
+        for store in &stores {
+            println!(
+                "  {}  {}",
+                store.source.as_str(),
+                catalog::display_path(&store.path)
+            );
+        }
+        return Ok(());
+    }
+    print_catalog_entries(&catalog);
+    println!();
+    println!("Flow:  agentops flow --index <#>   or   agentops flow --pick");
+    Ok(())
+}
+
+fn print_catalog_entries(catalog: &[ListedSession]) {
+    println!(
+        "{:>4}  {:<18}  {:<40}  {:<38}  title",
+        "#", "source", "store", "session_id"
+    );
+    for (i, entry) in catalog.iter().enumerate() {
+        let title = entry.title.as_deref().unwrap_or("-");
+        let title = if title.len() > 48 {
+            format!("{}…", &title[..47])
+        } else {
+            title.to_string()
+        };
+        let store_path = catalog::display_path(&entry.store_path);
+        let store_path = if store_path.len() > 40 {
+            format!("…{}", &store_path[store_path.len().saturating_sub(39)..])
+        } else {
+            store_path
+        };
+        println!(
+            "{:>4}  {:<18}  {:<40}  {:<38}  {title}",
+            i + 1,
+            entry.store_source.as_str(),
+            store_path,
+            entry.id,
+        );
+    }
 }
 
 fn stores_for(cli: &Cli) -> anyhow::Result<Vec<detect::StoreRef>> {
@@ -112,26 +186,22 @@ fn stores_for(cli: &Cli) -> anyhow::Result<Vec<detect::StoreRef>> {
             },
             path: path.clone(),
         }])
-    } else {
+    } else if cli.source == SourceKind::Auto {
         Ok(detect::discover_stores())
+    } else {
+        // Single backend, default path for that backend
+        Ok(vec![detect::StoreRef {
+            source: cli.source,
+            path: default_path_for(cli.source).unwrap_or_else(|| PathBuf::from(".")),
+        }])
     }
 }
 
-fn resolve_id(store: &dyn store::AgentStore, prefix: &str) -> anyhow::Result<String> {
-    let mut matches = Vec::new();
-    for meta in store.list_sessions()? {
-        if meta.id == prefix || meta.id.starts_with(prefix) {
-            matches.push(meta.id);
-        }
+fn default_path_for(source: SourceKind) -> Option<PathBuf> {
+    match source {
+        SourceKind::CursorDesktop => detect::cursor_global_db(),
+        SourceKind::CursorTranscript => detect::cursor_transcript_roots().into_iter().next(),
+        SourceKind::CursorCli => detect::cursor_chats_dir(),
+        _ => None,
     }
-    match matches.len() {
-        0 => anyhow::bail!("session not found: {prefix}"),
-        1 => Ok(matches.remove(0)),
-        n => anyhow::bail!("ambiguous session prefix '{prefix}' ({n} matches)"),
-    }
-}
-
-fn print_line(meta: &agentops::SessionMeta) {
-    let title = meta.title.as_deref().unwrap_or("-");
-    println!("{}\t{title}\t{}", meta.id, meta.source);
 }

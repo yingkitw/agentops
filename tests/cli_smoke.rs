@@ -24,6 +24,29 @@ fn cli_list_transcript_fixture() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("transcript_mini"));
     assert!(stdout.contains("cursor-transcript"));
+    assert!(stdout.contains("   1  "));
+}
+
+#[test]
+fn cli_flow_by_index_transcript_fixture() {
+    let path = fixture("tests/fixtures/transcript_mini.jsonl");
+    let out = Command::new(bin())
+        .args([
+            "flow",
+            "--index",
+            "1",
+            "--source",
+            "cursor-transcript",
+            "--path",
+            &path,
+            "--format",
+            "text",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("cursor-transcript"));
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use crate::providers::cursor_cli::{self, CursorCliStore};
 use crate::store::SourceKind;
 
 #[derive(Debug, Clone)]
@@ -30,6 +31,10 @@ pub fn cursor_user_dir() -> Option<PathBuf> {
 
 pub fn cursor_global_db() -> Option<PathBuf> {
     cursor_user_dir().map(|u| u.join("globalStorage/state.vscdb"))
+}
+
+pub fn cursor_chats_dir() -> Option<PathBuf> {
+    CursorCliStore::default_chats_dir()
 }
 
 pub fn cursor_transcript_roots() -> Vec<PathBuf> {
@@ -74,6 +79,49 @@ fn is_cursor_vscdb(path: &Path) -> bool {
     .unwrap_or(false)
 }
 
+fn push_unique(stores: &mut Vec<StoreRef>, entry: StoreRef) {
+    if stores
+        .iter()
+        .any(|s| s.source == entry.source && s.path == entry.path)
+    {
+        return;
+    }
+    stores.push(entry);
+}
+
+fn scan_sqlite_files(
+    root: &Path,
+    max_depth: u32,
+    mut classify: impl FnMut(&Path) -> Option<SourceKind>,
+) -> Vec<StoreRef> {
+    let mut found = Vec::new();
+    if !root.is_dir() {
+        return found;
+    }
+    for entry in walkdir::WalkDir::new(root)
+        .max_depth(max_depth as usize)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let is_vscdb = p.file_name().is_some_and(|n| n == "state.vscdb");
+        if ext != "db" && ext != "sqlite" && ext != "sqlite3" && !is_vscdb {
+            continue;
+        }
+        if let Some(kind) = classify(p) {
+            push_unique(&mut found, StoreRef {
+                source: kind,
+                path: p.to_path_buf(),
+            });
+        }
+    }
+    found
+}
+
 /// Discover known local agent stores on this machine.
 pub fn discover_stores() -> Vec<StoreRef> {
     let mut stores = Vec::new();
@@ -81,55 +129,71 @@ pub fn discover_stores() -> Vec<StoreRef> {
     if let Ok(path) = std::env::var("AGENTOPS_DB") {
         let path = PathBuf::from(path);
         if let Some(kind) = classify_path(&path) {
-            stores.push(StoreRef {
-                source: kind,
-                path,
-            });
+            push_unique(&mut stores, StoreRef { source: kind, path });
         }
     }
 
     if let Some(path) = cursor_global_db() {
         if path.is_file() {
-            stores.push(StoreRef {
-                source: SourceKind::CursorDesktop,
-                path,
-            });
+            push_unique(
+                &mut stores,
+                StoreRef {
+                    source: SourceKind::CursorDesktop,
+                    path,
+                },
+            );
         }
     }
 
     for root in cursor_transcript_roots() {
         if root.is_dir() {
-            stores.push(StoreRef {
-                source: SourceKind::CursorTranscript,
-                path: root,
-            });
+            push_unique(
+                &mut stores,
+                StoreRef {
+                    source: SourceKind::CursorTranscript,
+                    path: root,
+                },
+            );
+        }
+    }
+
+    if let Some(root) = cursor_chats_dir() {
+        if root.is_dir() {
+            push_unique(
+                &mut stores,
+                StoreRef {
+                    source: SourceKind::CursorCli,
+                    path: root,
+                },
+            );
         }
     }
 
     if let Some(home) = directories::UserDirs::new().map(|u| u.home_dir().to_path_buf()) {
-        let candidates = [
+        for entry in scan_sqlite_files(&home.join(".cursor"), 8, |p| {
+            if cursor_cli::is_cursor_cli_store_db(p) {
+                return Some(SourceKind::CursorCli);
+            }
+            if is_langgraph_db(p) {
+                return Some(SourceKind::Langgraph);
+            }
+            None
+        }) {
+            push_unique(&mut stores, entry);
+        }
+
+        for base in [
             home.join(".langgraph_api"),
             home.join(".cache/langgraph"),
             PathBuf::from("."),
-        ];
-        for base in candidates {
+        ] {
             if !base.exists() {
                 continue;
             }
-            for entry in walkdir::WalkDir::new(&base)
-                .max_depth(5)
-                .into_iter()
-                .filter_map(|e| e.ok())
-            {
-                let p = entry.path();
-                if p.extension().is_some_and(|e| e == "db" || e == "sqlite" || e == "sqlite3")
-                    && is_langgraph_db(p)
-                {
-                    stores.push(StoreRef {
-                        source: SourceKind::Langgraph,
-                        path: p.to_path_buf(),
-                    });
-                }
+            for entry in scan_sqlite_files(&base, 6, |p| {
+                is_langgraph_db(p).then_some(SourceKind::Langgraph)
+            }) {
+                push_unique(&mut stores, entry);
             }
         }
     }
@@ -147,6 +211,9 @@ pub fn classify_path(path: &Path) -> Option<SourceKind> {
         {
             return Some(SourceKind::CursorTranscript);
         }
+        if path.ends_with(".cursor/chats") || path.to_string_lossy().contains("/.cursor/chats") {
+            return Some(SourceKind::CursorCli);
+        }
         return None;
     }
     if !path.is_file() {
@@ -158,6 +225,9 @@ pub fn classify_path(path: &Path) -> Option<SourceKind> {
         || is_cursor_vscdb(path)
     {
         return Some(SourceKind::CursorDesktop);
+    }
+    if cursor_cli::is_cursor_cli_store_db(path) {
+        return Some(SourceKind::CursorCli);
     }
     if is_langgraph_db(path) {
         return Some(SourceKind::Langgraph);
