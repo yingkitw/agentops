@@ -16,7 +16,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Required tracked files (docs_sync / vendor)
         run: |
-          test -f AGENTS.md || { echo "AGENTS.md missing — it must be committed (not gitignored)"; exit 1; }
           test -f ARCHITECTURE.md
           test -f TODO.md
           test -f src/web/vendor/mermaid-11.6.0.min.js

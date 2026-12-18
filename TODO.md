@@ -4,7 +4,7 @@
 
 - [x] Golden tests from redacted fixture DBs (`tests/fixtures/`, `tests/golden_flow.rs`)
 - [x] CLI smoke tests (`tests/cli_smoke.rs`)
-- [x] Doc-sync enforcement (`tests/docs_sync.rs` + AGENTS.md module list)
+- [x] Doc-sync enforcement (`tests/docs_sync.rs` + `ARCHITECTURE.md` module list)
 - [x] CI: `cargo test` + `cargo clippy` (`.github/workflows/ci.yml`)
 - [x] MEMORY.md bootstrapped
 - [x] HTML bundle (`--format html`, `src/render/html.rs`)
@@ -47,7 +47,7 @@
 **Test counts** (enforced by `tests/docs_sync.rs` — update these when adding `#[test]`):
 
 - 33 inline unit tests (`src/`, includes 1 behind a cargo feature flag)
-- 18 integration tests (`tests/`)
+- 17 integration tests (`tests/`)
 
 ## Scorecard
 
