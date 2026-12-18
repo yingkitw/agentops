@@ -1,6 +1,14 @@
 use std::path::{Path, PathBuf};
 
+use crate::providers::antigravity;
+use crate::providers::claude_code;
+use crate::providers::codex;
 use crate::providers::cursor_cli::{self, CursorCliStore};
+use crate::providers::devin;
+use crate::providers::opencode;
+use crate::providers::pi_agent;
+use crate::providers::vscode_chatdata;
+use crate::providers::windsurf;
 use crate::store::SourceKind;
 
 #[derive(Debug, Clone)]
@@ -169,6 +177,80 @@ pub fn discover_stores() -> Vec<StoreRef> {
         }
     }
 
+    if let Some(p) = claude_code::default_projects_dir() {
+        if p.is_dir() {
+            push_unique(
+                &mut stores,
+                StoreRef {
+                    source: SourceKind::ClaudeCode,
+                    path: p,
+                },
+            );
+        }
+    }
+    if let Some(p) = codex::default_sessions_dir() {
+        if p.is_dir() {
+            push_unique(
+                &mut stores,
+                StoreRef {
+                    source: SourceKind::Codex,
+                    path: p,
+                },
+            );
+        }
+    }
+    if let Some(p) = pi_agent::default_sessions_dir() {
+        if p.is_dir() {
+            push_unique(
+                &mut stores,
+                StoreRef {
+                    source: SourceKind::Pi,
+                    path: p,
+                },
+            );
+        }
+    }
+    if let Some(p) = windsurf::default_workspace_storage() {
+        if p.is_dir() {
+            push_unique(
+                &mut stores,
+                StoreRef {
+                    source: SourceKind::Windsurf,
+                    path: p,
+                },
+            );
+        }
+    }
+    if let Some(p) = devin::default_workspace_storage() {
+        if p.is_dir() {
+            push_unique(
+                &mut stores,
+                StoreRef {
+                    source: SourceKind::Devin,
+                    path: p,
+                },
+            );
+        }
+    }
+    if let Some(p) = opencode::OpenCodeStore::default_db_path() {
+        push_unique(
+            &mut stores,
+            StoreRef {
+                source: SourceKind::OpenCode,
+                path: p,
+            },
+        );
+    }
+    for dir in antigravity::AntigravityStore::conversation_dirs() {
+        push_unique(
+            &mut stores,
+            StoreRef {
+                source: SourceKind::Antigravity,
+                path: dir,
+            },
+        );
+    }
+
     if let Some(home) = directories::UserDirs::new().map(|u| u.home_dir().to_path_buf()) {
         for entry in scan_sqlite_files(&home.join(".cursor"), 8, |p| {
             if cursor_cli::is_cursor_cli_store_db(p) {
@@ -180,6 +262,25 @@ pub fn discover_stores() -> Vec<StoreRef> {
             None
         }) {
             push_unique(&mut stores, entry);
+        }
+
+        for entry in scan_sqlite_files(&home.join(".gemini"), 4, |p| {
+            antigravity::is_antigravity_conversation_db(p).then_some(SourceKind::Antigravity)
+        }) {
+            push_unique(&mut stores, entry);
+        }
+
+        for (kind, root) in [
+            (SourceKind::Windsurf, windsurf::default_workspace_storage()),
+            (SourceKind::Devin, devin::default_workspace_storage()),
+        ] {
+            if let Some(dir) = root.filter(|p| p.is_dir()) {
+                for entry in scan_sqlite_files(&dir, 2, |p| {
+                    vscode_chatdata::is_vscode_itemtable_db(p).then_some(kind)
+                }) {
+                    push_unique(&mut stores, entry);
+                }
+            }
         }
 
         for base in [
@@ -233,7 +334,33 @@ pub fn classify_path(path: &Path) -> Option<SourceKind> {
         return Some(SourceKind::Langgraph);
     }
     if path.extension().is_some_and(|e| e == "jsonl") {
-        return Some(SourceKind::CursorTranscript);
+        let s = path.to_string_lossy();
+        if s.contains("/.claude/projects/") || s.contains(".claude/projects") {
+            return Some(SourceKind::ClaudeCode);
+        }
+        if s.contains("/.codex/sessions/") || s.contains(".codex/sessions") {
+            return Some(SourceKind::Codex);
+        }
+        if s.contains("/.pi/agent/sessions") || s.contains(".pi/agent/sessions") {
+            return Some(SourceKind::Pi);
+        }
+        if s.contains("agent-transcripts") {
+            return Some(SourceKind::CursorTranscript);
+        }
+        return None;
+    }
+    if opencode::is_opencode_db(path) {
+        return Some(SourceKind::OpenCode);
+    }
+    if antigravity::is_antigravity_conversation_db(path) {
+        return Some(SourceKind::Antigravity);
+    }
+    if vscode_chatdata::is_vscode_itemtable_db(path) {
+        let path_str = path.to_string_lossy();
+        if path_str.contains("Devin") {
+            return Some(SourceKind::Devin);
+        }
+        return Some(SourceKind::Windsurf);
     }
     None
 }

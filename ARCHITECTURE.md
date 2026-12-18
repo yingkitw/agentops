@@ -11,11 +11,23 @@ src/
   error.rs
   json_util.rs         # serde + anyrepair fallback
   model.rs             # Session, FlowGraph, NodeKind
-  detect.rs            # locate cursor / langgraph / transcript stores
+  detect.rs            # discover all known agent stores; classify_path for --path
+  catalog.rs           # numbered session catalog across stores
   store.rs             # AgentStore trait + dispatch
+  catalog.rs
   providers/
-    cursor_desktop.rs  # state.vscdb cursorDiskKV
+    cursor_desktop.rs
     cursor_transcript.rs
+    cursor_cli.rs
+    jsonl_flow.rs      # Claude Code, Codex, Pi JSONL
+    claude_code.rs
+    codex.rs
+    pi_agent.rs
+    opencode.rs
+    vscode_chatdata.rs # Windsurf + Devin
+    windsurf.rs
+    devin.rs
+    antigravity.rs
     langgraph.rs
   render/
     mermaid.rs

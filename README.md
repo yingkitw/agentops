@@ -8,6 +8,14 @@ CLI to **list sessions** and **visualize agent flows** from popular local agent 
 | --- | --- | --- |
 | **cursor-desktop** | `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` (and Linux/Windows equivalents) | User → assistant turns; each tool call (`toolFormerData`) is a node |
 | **cursor-transcript** | `~/.cursor/projects/**/agent-transcripts/**/*.jsonl` | User messages; parallel `tool_use` blocks per assistant line |
+| **cursor-cli** | `~/.cursor/chats/**/store.db` | User / assistant / tool turns from embedded chat blobs |
+| **claude-code** | `~/.claude/projects/**/*.jsonl` (or `CLAUDE_CONFIG_DIR`) | JSONL user / assistant / tool_use flow |
+| **codex** | `~/.codex/sessions/**/*.jsonl` | Same JSONL flow model as Claude Code |
+| **pi** | `~/.pi/agent/sessions/**/*.jsonl` | Same JSONL flow model |
+| **windsurf** | `…/Windsurf/User/workspaceStorage/**/state.vscdb` | Cascade / AI chat JSON in `ItemTable` |
+| **devin** | `…/Devin/User/workspaceStorage/**/state.vscdb` | Same VS Code–style chatdata keys |
+| **opencode** | `~/.local/share/opencode/opencode.db` (and XDG variants) | `session` + `session_message` rows |
+| **antigravity** | `~/.gemini/**/conversations/*.db` | `steps` table sequence |
 | **langgraph** | SQLite files containing `checkpoints` + `writes` tables | Checkpoint chain + `branch:to:*` routing writes as graph edges |
 
 ## Install

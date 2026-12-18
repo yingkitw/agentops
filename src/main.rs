@@ -119,12 +119,12 @@ fn resolve_flow_target(
 }
 
 fn load_catalog(cli: &Cli) -> anyhow::Result<Vec<ListedSession>> {
-    let stores = stores_for(&cli)?;
+    let stores = stores_for(cli)?;
     Ok(catalog::list_session_catalog(&stores)?)
 }
 
 fn print_catalog(cli: &Cli) -> anyhow::Result<()> {
-    let stores = stores_for(&cli)?;
+    let stores = stores_for(cli)?;
     if stores.is_empty() {
         println!("No stores discovered.");
         return Ok(());
@@ -198,10 +198,23 @@ fn stores_for(cli: &Cli) -> anyhow::Result<Vec<detect::StoreRef>> {
 }
 
 fn default_path_for(source: SourceKind) -> Option<PathBuf> {
+    use agentops::providers::{
+        antigravity::AntigravityStore, claude_code, codex, devin, opencode::OpenCodeStore,
+        pi_agent, windsurf,
+    };
     match source {
         SourceKind::CursorDesktop => detect::cursor_global_db(),
         SourceKind::CursorTranscript => detect::cursor_transcript_roots().into_iter().next(),
         SourceKind::CursorCli => detect::cursor_chats_dir(),
+        SourceKind::ClaudeCode => claude_code::default_projects_dir(),
+        SourceKind::Codex => codex::default_sessions_dir(),
+        SourceKind::Pi => pi_agent::default_sessions_dir(),
+        SourceKind::Windsurf => windsurf::default_workspace_storage(),
+        SourceKind::OpenCode => OpenCodeStore::default_db_path(),
+        SourceKind::Antigravity => AntigravityStore::conversation_dirs()
+            .into_iter()
+            .next(),
+        SourceKind::Devin => devin::default_workspace_storage(),
         _ => None,
     }
 }

@@ -1,4 +1,13 @@
+pub mod antigravity;
+pub mod claude_code;
+pub mod codex;
 pub mod cursor_cli;
 pub mod cursor_desktop;
 pub mod cursor_transcript;
+pub mod devin;
+pub mod jsonl_flow;
 pub mod langgraph;
+pub mod opencode;
+pub mod pi_agent;
+pub mod vscode_chatdata;
+pub mod windsurf;

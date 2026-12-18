@@ -217,7 +217,7 @@ impl AgentStore for CursorTranscriptStore {
     }
 }
 
-fn truncate_label(s: &str, max: usize) -> String {
+pub(crate) fn truncate_label(s: &str, max: usize) -> String {
     let flat: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() <= max {
         flat

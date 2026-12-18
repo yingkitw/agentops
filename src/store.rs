@@ -4,8 +4,9 @@ use crate::detect::{self, StoreRef};
 use crate::error::{AgentOpsError, Result};
 use crate::model::{FlowGraph, SessionMeta};
 use crate::providers::{
-    cursor_cli::CursorCliStore, cursor_desktop::CursorDesktopStore,
-    cursor_transcript::CursorTranscriptStore, langgraph::LangGraphStore,
+    antigravity::AntigravityStore, claude_code, codex, cursor_cli::CursorCliStore,
+    cursor_desktop::CursorDesktopStore, cursor_transcript::CursorTranscriptStore, devin,
+    langgraph::LangGraphStore, opencode::OpenCodeStore, pi_agent, windsurf,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, clap::ValueEnum)]
@@ -17,6 +18,14 @@ pub enum SourceKind {
     CursorTranscript,
     #[value(name = "cursor-cli")]
     CursorCli,
+    #[value(name = "claude-code")]
+    ClaudeCode,
+    Codex,
+    Pi,
+    Windsurf,
+    OpenCode,
+    Antigravity,
+    Devin,
     Langgraph,
 }
 
@@ -27,6 +36,13 @@ impl SourceKind {
             Self::CursorDesktop => "cursor-desktop",
             Self::CursorTranscript => "cursor-transcript",
             Self::CursorCli => "cursor-cli",
+            Self::ClaudeCode => "claude-code",
+            Self::Codex => "codex",
+            Self::Pi => "pi",
+            Self::Windsurf => "windsurf",
+            Self::OpenCode => "opencode",
+            Self::Antigravity => "antigravity",
+            Self::Devin => "devin",
             Self::Langgraph => "langgraph",
         }
     }
@@ -62,6 +78,59 @@ pub fn open_store(source: SourceKind, path: Option<&Path>) -> Result<Box<dyn Age
                 .or_else(CursorCliStore::default_chats_dir)
                 .ok_or_else(|| AgentOpsError::msg("cursor-cli path not found"))?;
             Ok(Box::new(CursorCliStore::open(path)?))
+        }
+        SourceKind::ClaudeCode => {
+            let path = path
+                .map(PathBuf::from)
+                .or_else(claude_code::default_projects_dir)
+                .ok_or_else(|| AgentOpsError::msg("claude-code projects dir not found"))?;
+            Ok(claude_code::open(path))
+        }
+        SourceKind::Codex => {
+            let path = path
+                .map(PathBuf::from)
+                .or_else(codex::default_sessions_dir)
+                .ok_or_else(|| AgentOpsError::msg("codex sessions dir not found"))?;
+            Ok(codex::open(path))
+        }
+        SourceKind::Pi => {
+            let path = path
+                .map(PathBuf::from)
+                .or_else(pi_agent::default_sessions_dir)
+                .ok_or_else(|| AgentOpsError::msg("pi sessions dir not found"))?;
+            Ok(pi_agent::open(path))
+        }
+        SourceKind::Windsurf => {
+            let path = path
+                .map(PathBuf::from)
+                .or_else(windsurf::default_workspace_storage)
+                .ok_or_else(|| AgentOpsError::msg("windsurf workspaceStorage not found"))?;
+            Ok(windsurf::open(path))
+        }
+        SourceKind::OpenCode => {
+            let path = path
+                .map(PathBuf::from)
+                .or_else(crate::providers::opencode::OpenCodeStore::default_db_path)
+                .ok_or_else(|| AgentOpsError::msg("opencode.db not found"))?;
+            Ok(Box::new(OpenCodeStore::open(path)?))
+        }
+        SourceKind::Antigravity => {
+            let path = path.map(PathBuf::from).or_else(|| {
+                AntigravityStore::conversation_dirs()
+                    .into_iter()
+                    .find(|p| p.is_dir())
+            });
+            let path = path.ok_or_else(|| {
+                AgentOpsError::msg("antigravity conversations dir not found")
+            })?;
+            Ok(Box::new(AntigravityStore::open(path)))
+        }
+        SourceKind::Devin => {
+            let path = path
+                .map(PathBuf::from)
+                .or_else(devin::default_workspace_storage)
+                .ok_or_else(|| AgentOpsError::msg("devin workspaceStorage not found"))?;
+            Ok(devin::open(path))
         }
         SourceKind::Langgraph => {
             let path = path
