@@ -10,6 +10,7 @@ src/
   lib.rs               # public API re-exports
   error.rs
   json_util.rs         # serde + anyrepair fallback
+  message_text.rs      # XML/JSON user message → display title + body
   model.rs             # Session, FlowGraph, NodeKind
   detect.rs            # discover all known agent stores; classify_path for --path
   catalog.rs           # numbered session catalog across stores

@@ -67,7 +67,7 @@ impl CursorTranscriptStore {
                         }
                     })
                 })?;
-            return Some(truncate_label(text, 80));
+            return Some(crate::message_text::display_title(text, 80));
         }
         None
     }
@@ -207,10 +207,21 @@ impl AgentStore for CursorTranscriptStore {
 }
 
 pub(crate) fn flow_user(id: &str, text: &str) -> FlowNode {
+    let body = crate::message_text::normalize_user_body(text);
+    let detail = if body.is_empty() {
+        text.to_string()
+    } else if body == text.trim() {
+        body.clone()
+    } else {
+        format!("{body}\n\n---\n{text}")
+    };
     FlowNode {
         id: id.to_string(),
-        label: truncate_label(text, 80),
-        detail: Some(text.to_string()),
+        label: truncate_label(
+            if body.is_empty() { text } else { &body },
+            80,
+        ),
+        detail: Some(detail),
         kind: NodeKind::User,
     }
 }
@@ -245,9 +256,14 @@ pub(crate) fn format_content_array(content: &[serde_json::Value]) -> String {
     for item in content {
         let ty = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
         match ty {
-            "text" => {
+            "text" | "reasoning" => {
                 if let Some(t) = item.get("text").and_then(|x| x.as_str()) {
-                    append_block(&mut out, t);
+                    let prefix = if ty == "reasoning" {
+                        "Reasoning:\n"
+                    } else {
+                        ""
+                    };
+                    append_block(&mut out, &format!("{prefix}{t}"));
                 }
             }
             "tool_use" | "tool-call" | "tool_call" => {

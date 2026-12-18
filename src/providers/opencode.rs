@@ -4,7 +4,9 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::error::{AgentOpsError, Result};
 use crate::json_util::parse_json_value;
-use crate::model::{FlowGraph, SessionMeta};
+use crate::message_text::{display_title, normalize_user_body};
+use crate::model::{FlowGraph, FlowNode, SessionMeta};
+use crate::providers::cursor_transcript::{flow_assistant, flow_tool, flow_user};
 use crate::store::AgentStore;
 
 pub struct OpenCodeStore {
@@ -42,6 +44,105 @@ impl OpenCodeStore {
             .and_then(|mut s| s.exists([]))
             .unwrap_or(false)
     }
+
+    fn user_text(value: &serde_json::Value) -> String {
+        if let Some(s) = value.get("text").and_then(|t| t.as_str()) {
+            return s.to_string();
+        }
+        if let Some(parts) = value.get("parts").and_then(|p| p.as_array()) {
+            let joined: Vec<String> = parts
+                .iter()
+                .filter_map(|p| p.as_str().map(str::to_string))
+                .collect();
+            if !joined.is_empty() {
+                return joined.join("\n");
+            }
+        }
+        value.to_string()
+    }
+
+    fn append_assistant_blocks(
+        graph: &mut FlowGraph,
+        node_id: &str,
+        value: &serde_json::Value,
+        prev: &mut Option<String>,
+    ) {
+        let content = value
+            .get("content")
+            .and_then(|c| c.as_array())
+            .cloned()
+            .unwrap_or_default();
+        if content.is_empty() {
+            let text = value.get("text").and_then(|t| t.as_str()).unwrap_or("");
+            if !text.is_empty() {
+                let id = format!("{node_id}-text");
+                graph.nodes.push(flow_assistant(&id, text));
+                if let Some(p) = prev.as_ref() {
+                    graph.push_sequential_edge(p, &id);
+                }
+                *prev = Some(id);
+            }
+            return;
+        }
+
+        let mut chain_tail: Option<String> = None;
+        for (i, block) in content.iter().enumerate() {
+            let ty = block.get("type").and_then(|t| t.as_str()).unwrap_or("");
+            let bid = format!("{node_id}-{ty}-{i}");
+            let node: Option<FlowNode> = match ty {
+                "reasoning" => {
+                    let text = block.get("text").and_then(|t| t.as_str()).unwrap_or("");
+                    (!text.is_empty()).then(|| flow_assistant(&bid, text))
+                }
+                "text" => {
+                    let text = block.get("text").and_then(|t| t.as_str()).unwrap_or("");
+                    (!text.is_empty()).then(|| flow_assistant(&bid, text))
+                }
+                "tool" => {
+                    let name = block
+                        .get("name")
+                        .or_else(|| block.get("tool"))
+                        .and_then(|n| n.as_str())
+                        .unwrap_or("tool");
+                    let mut detail = String::new();
+                    if let Some(state) = block.get("state") {
+                        if let Some(input) = state.get("input") {
+                            detail.push_str(&serde_json::to_string_pretty(input).unwrap_or_else(
+                                |_| input.to_string(),
+                            ));
+                        }
+                        if let Some(result) = state.get("content") {
+                            if !detail.is_empty() {
+                                detail.push_str("\n\n---\n");
+                            }
+                            detail.push_str(&result.to_string());
+                        }
+                    }
+                    let detail = if detail.is_empty() {
+                        Some(block.to_string())
+                    } else {
+                        Some(detail)
+                    };
+                    Some(flow_tool(&bid, name, detail))
+                }
+                _ => None,
+            };
+            let Some(node) = node else {
+                continue;
+            };
+            let nid = node.id.clone();
+            graph.nodes.push(node);
+            match (&chain_tail, prev.as_ref()) {
+                (None, Some(p)) => graph.push_sequential_edge(p, &nid),
+                (Some(t), _) => graph.push_sequential_edge(t, &nid),
+                _ => {}
+            }
+            chain_tail = Some(nid);
+        }
+        if let Some(t) = chain_tail {
+            *prev = Some(t);
+        }
+    }
 }
 
 impl AgentStore for OpenCodeStore {
@@ -62,7 +163,10 @@ impl AgentStore for OpenCodeStore {
             .into_iter()
             .map(|(id, title)| SessionMeta {
                 id,
-                title,
+                title: title
+                    .as_deref()
+                    .map(|t| display_title(t, 80))
+                    .filter(|t| !t.is_empty() && t != "(untitled)"),
                 source: self.source_id().to_string(),
                 updated_at: None,
             })
@@ -79,9 +183,11 @@ impl AgentStore for OpenCodeStore {
             .query_row(
                 "SELECT title FROM session WHERE id = ?1",
                 [session_id],
-                |row| row.get(0),
+                |row| row.get::<_, Option<String>>(0),
             )
-            .ok();
+            .ok()
+            .flatten()
+            .map(|t| display_title(&t, 120));
 
         let mut stmt = self.conn.prepare(
             "SELECT type, data FROM session_message WHERE session_id = ?1 ORDER BY seq",
@@ -102,87 +208,38 @@ impl AgentStore for OpenCodeStore {
 
         let mut prev: Option<String> = None;
         for (idx, (ty, data)) in rows.iter().enumerate() {
-            if matches!(ty.as_str(), "system" | "compaction" | "synthetic" | "idle") {
+            if matches!(
+                ty.as_str(),
+                "system" | "compaction" | "synthetic" | "idle" | "location-switched" | "model-switched"
+            ) {
                 continue;
             }
             let node_id = format!("msg-{idx}");
             let Ok(value) = parse_json_value(data) else {
+                if ty == "user" || ty == "assistant" {
+                    let body = normalize_user_body(data);
+                    if body.is_empty() {
+                        continue;
+                    }
+                    graph.nodes.push(flow_user(&node_id, &body));
+                    if let Some(p) = &prev {
+                        graph.push_sequential_edge(p, &node_id);
+                    }
+                    prev = Some(node_id);
+                }
                 continue;
             };
             match ty.as_str() {
                 "user" => {
-                    let label = value
-                        .get("text")
-                        .and_then(|t| t.as_str())
-                        .unwrap_or("(user)");
-                    graph.nodes.push(crate::providers::cursor_transcript::flow_user(
-                        &node_id, label,
-                    ));
+                    let raw = Self::user_text(&value);
+                    graph.nodes.push(flow_user(&node_id, &raw));
                     if let Some(p) = &prev {
                         graph.push_sequential_edge(p, &node_id);
                     }
                     prev = Some(node_id);
                 }
                 "assistant" => {
-                    use crate::providers::cursor_transcript::{
-                        flow_assistant, flow_tool, format_content_array, tool_use_detail,
-                    };
-                    let hub = format!("{node_id}-assistant");
-                    let content = value
-                        .get("content")
-                        .and_then(|c| c.as_array())
-                        .map(|a| a.as_slice())
-                        .unwrap_or(&[]);
-                    let text = value
-                        .get("text")
-                        .and_then(|t| t.as_str())
-                        .unwrap_or("");
-                    let mut text_only = text.to_string();
-                    if text_only.is_empty() {
-                        for block in content {
-                            if block.get("type").and_then(|t| t.as_str()) == Some("text") {
-                                if let Some(t) =
-                                    block.get("text").and_then(|x| x.as_str())
-                                {
-                                    text_only.push_str(t);
-                                }
-                            }
-                        }
-                    }
-                    let hub_body = if text_only.trim().is_empty() {
-                        "(assistant)"
-                    } else {
-                        text_only.as_str()
-                    };
-                    graph.nodes.push(flow_assistant(&hub, hub_body));
-                    if let Some(p) = &prev {
-                        graph.push_sequential_edge(p, &hub);
-                    }
-                    let mut last = hub;
-                    if let Some(content) = value.get("content").and_then(|c| c.as_array()) {
-                        for (ti, block) in content.iter().enumerate() {
-                            let bt = block.get("type").and_then(|t| t.as_str()).unwrap_or("");
-                            if bt.contains("tool") {
-                                let name = block
-                                    .get("tool")
-                                    .or_else(|| block.get("name"))
-                                    .and_then(|n| n.as_str())
-                                    .unwrap_or("tool");
-                                let tid = format!("{node_id}-tool-{ti}");
-                                let detail = tool_use_detail(block)
-                                    .or_else(|| Some(block.to_string()))
-                                    .or_else(|| {
-                                        (!content.is_empty()).then(|| {
-                                            format_content_array(content)
-                                        })
-                                    });
-                                graph.nodes.push(flow_tool(&tid, name, detail));
-                                graph.push_sequential_edge(&last, &tid);
-                                last = tid;
-                            }
-                        }
-                    }
-                    prev = Some(last);
+                    Self::append_assistant_blocks(&mut graph, &node_id, &value, &mut prev);
                 }
                 _ => {}
             }
@@ -199,9 +256,7 @@ impl AgentStore for OpenCodeStore {
 }
 
 pub fn is_opencode_db(path: &std::path::Path) -> bool {
-    let Ok(conn) =
-        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-    else {
+    let Ok(conn) = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
         return false;
     };
     conn.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='session' LIMIT 1")

@@ -69,7 +69,10 @@ impl BrowserState {
             source: entry.store_source.as_str(),
             store: catalog::display_path(&entry.store_path),
             id: entry.id.clone(),
-            title: entry.title.clone(),
+            title: entry
+                .title
+                .as_ref()
+                .map(|t| crate::message_text::display_title(t, 120)),
             updated_at: entry.updated_at.clone(),
         }
     }

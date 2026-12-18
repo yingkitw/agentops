@@ -66,9 +66,7 @@ impl JsonlDirectoryStore {
         for line in reader.lines().map_while(std::result::Result::ok) {
             if let Ok(v) = parse_json_value(&line) {
                 if let Some(t) = title_from_value(&v, flavor) {
-                    return Some(crate::providers::cursor_transcript::truncate_label(
-                        &t, 80,
-                    ));
+                    return Some(crate::message_text::display_title(&t, 80));
                 }
             }
         }

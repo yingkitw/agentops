@@ -11,6 +11,7 @@ This document defines the continuous improvement cycle for the **agentops** crat
 │   ├── main.rs                   # CLI entry (clap): sources, list, flow
 │   ├── error.rs                  # AgentOpsError + Result alias (thiserror)
 │   ├── json_util.rs              # serde_json parse with anyrepair fallback
+│   ├── message_text.rs           # parse XML/JSON user blobs → titles + body text
 │   ├── model.rs                  # SessionMeta, FlowGraph, FlowNode, FlowEdge, NodeKind
 │   ├── detect.rs                 # discover stores; cursor paths; classify_path
 │   ├── store.rs                  # SourceKind, AgentStore trait, open_store, session resolve
