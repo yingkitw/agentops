@@ -37,13 +37,12 @@ pub fn normalize_session_updated_at(raw: &str) -> String {
         };
         return format_unix_secs_utc(secs);
     }
-    if let Ok(n) = trimmed.parse::<i64>() {
-        if n > 0 {
+    if let Ok(n) = trimmed.parse::<i64>()
+        && n > 0 {
             let u = n as u64;
             let secs = if u > 1_000_000_000_000 { u / 1000 } else { u };
             return format_unix_secs_utc(secs);
         }
-    }
     trimmed.to_string()
 }
 
@@ -64,12 +63,11 @@ pub fn updated_at_sort_key(raw: Option<&str>) -> u64 {
     if let Some(secs) = parse_rfc3339_to_unix_secs(s) {
         return secs;
     }
-    if let Ok(n) = s.parse::<i64>() {
-        if n > 0 {
+    if let Ok(n) = s.parse::<i64>()
+        && n > 0 {
             let u = n as u64;
             return if u > 1_000_000_000_000 { u / 1000 } else { u };
         }
-    }
     0
 }
 
@@ -178,7 +176,7 @@ fn unix_from_utc_ymdhms(y: u32, mo: u32, d: u32, h: u32, mi: u32, s: u32) -> u64
 }
 
 fn is_leap(y: u32) -> bool {
-    (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0)
+    (y.is_multiple_of(4) && !y.is_multiple_of(100)) || y.is_multiple_of(400)
 }
 
 #[cfg(test)]

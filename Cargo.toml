@@ -2,7 +2,7 @@
 name = "agentops"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.90"
 description = "CLI to visualize agent flows from popular local agent databases"
 repository = "https://github.com/yingkitw/agentops"
 documentation = "https://docs.rs/agentops"

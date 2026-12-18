@@ -259,16 +259,15 @@ pub fn is_langsmith_export_file(path: &Path) -> bool {
     if path.extension().is_some_and(|e| e == "jsonl") {
         if let Ok(f) = File::open(path) {
             let mut lines = BufReader::new(f).lines();
-            if let Some(Ok(line)) = lines.next() {
-                if let Ok(v) = parse_json_value(&line) {
+            if let Some(Ok(line)) = lines.next()
+                && let Ok(v) = parse_json_value(&line) {
                     return is_langsmith_run(&v);
                 }
-            }
         }
         return false;
     }
-    if let Ok(raw) = std::fs::read_to_string(path) {
-        if let Ok(v) = parse_json_value(&raw) {
+    if let Ok(raw) = std::fs::read_to_string(path)
+        && let Ok(v) = parse_json_value(&raw) {
             if is_langsmith_run(&v) {
                 return true;
             }
@@ -276,7 +275,6 @@ pub fn is_langsmith_export_file(path: &Path) -> bool {
                 return arr.first().is_some_and(is_langsmith_run);
             }
         }
-    }
     false
 }
 

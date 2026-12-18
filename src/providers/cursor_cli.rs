@@ -106,11 +106,10 @@ impl CursorCliStore {
             Some(serde_json::Value::Array(blocks)) => {
                 let mut parts = Vec::new();
                 for block in blocks {
-                    if block.get("type").and_then(|t| t.as_str()) == Some("text") {
-                        if let Some(t) = block.get("text").and_then(|x| x.as_str()) {
+                    if block.get("type").and_then(|t| t.as_str()) == Some("text")
+                        && let Some(t) = block.get("text").and_then(|x| x.as_str()) {
                             parts.push(t);
                         }
-                    }
                 }
                 if parts.is_empty() {
                     "(user)".to_string()

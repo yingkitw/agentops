@@ -98,15 +98,14 @@ impl VsCodeChatdataStore {
             }
             return out;
         }
-        if let Some(messages) = data.get("messages").and_then(|m| m.as_array()) {
-            if !messages.is_empty() {
+        if let Some(messages) = data.get("messages").and_then(|m| m.as_array())
+            && !messages.is_empty() {
                 out.push((
                     ws_id.to_string(),
                     "chat".to_string(),
                     data.clone(),
                 ));
             }
-        }
         out
     }
 

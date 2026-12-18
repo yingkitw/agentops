@@ -32,11 +32,10 @@ impl VsCodeStore {
             }
         }
         for app in ["Code", "Code - Insiders", "VSCodium"] {
-            if let Some(p) = app_support_user_dir(app) {
-                if p.is_dir() {
+            if let Some(p) = app_support_user_dir(app)
+                && p.is_dir() {
                     return Some(p);
                 }
-            }
         }
         None
     }
@@ -51,11 +50,10 @@ impl VsCodeStore {
             }
         }
         for app in ["Code", "Code - Insiders", "VSCodium"] {
-            if let Some(p) = app_support_user_dir(app) {
-                if p.is_dir() && !dirs.contains(&p) {
+            if let Some(p) = app_support_user_dir(app)
+                && p.is_dir() && !dirs.contains(&p) {
                     dirs.push(p);
                 }
-            }
         }
         dirs
     }

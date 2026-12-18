@@ -98,7 +98,7 @@ cargo test --all-targets --features langgraph-msgpack   # LangGraph write blob p
 cargo clippy --all-targets -- -D warnings
 ```
 
-CI runs the same checks on push/PR (`.github/workflows/ci.yml`, MSRV **1.85** per `Cargo.toml`). **`AGENTS.md` must be tracked in git** (not in `.gitignore`) — `tests/docs_sync.rs` reads it on every run.
+CI runs the same checks on push/PR (`.github/workflows/ci.yml`, **stable** rustc). MSRV **1.90** in `Cargo.toml` (`edition = "2024"` + `anyrepair` 0.2). **`AGENTS.md` must be tracked in git** (not in `.gitignore`) — `tests/docs_sync.rs` reads it on every run.
 
 ## License
 

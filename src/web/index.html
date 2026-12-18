@@ -89,6 +89,11 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    #flow-status {
+      color: var(--muted);
+      font-size: 0.75rem;
+      white-space: nowrap;
+    }
     .tabs button {
       background: transparent;
       border: 1px solid var(--border);
@@ -242,6 +247,7 @@
       <div id="detail-loaded" hidden>
         <div id="detail-toolbar">
           <span id="session-title"></span>
+          <span id="flow-status" aria-live="polite"></span>
           <div class="tabs">
             <button type="button" id="tab-conv" class="active">Conversation</button>
             <button type="button" id="tab-flow">Flow</button>
@@ -272,6 +278,7 @@
     const tabConv = document.getElementById("tab-conv");
     const tabFlow = document.getElementById("tab-flow");
     const mermaidPre = document.querySelector("#diagram-wrap pre.mermaid");
+    const flowStatus = document.getElementById("flow-status");
 
     function esc(s) {
       return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -337,16 +344,81 @@
       return hljsReady;
     }
 
-    async function highlightPanel() {
-      const codes = panelConv.querySelectorAll("pre.code code:not([data-hl])");
-      if (!codes.length) return;
-      const hljs = await ensureHljs();
-      if (!hljs) return;
-      codes.forEach((code) => {
-        code.setAttribute("data-hl", "1");
-        if ((code.textContent || "").length > 20000) return; // too big, keep plain
-        try { hljs.highlightElement(code); } catch { /* keep plain */ }
+    // Lazy highlighting: only code blocks near the viewport are highlighted,
+    // in time-boxed chunks so the main thread never locks up on 500+ blocks.
+    let hljsInstance = null;
+    let hlFailed = false;
+    let hlQueue = [];
+    let hlPumping = false;
+
+    ensureHljs().then((m) => {
+      hljsInstance = m;
+      if (!m) hlFailed = true;
+      scheduleHlPump();
+    });
+
+    // NOTE: IntersectionObserver on <code> inside the wide scrollable <pre>
+    // (overflow-x: auto, content far wider than the pane) never fires in
+    // Chromium — even a plain div inside such a <pre> reports non-intersecting.
+    // So observe at .turn granularity (reliable) and highlight that turn's
+    // code blocks which currently have boxes; re-check on subtool expand.
+    const hlObserver = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        hlObserver.unobserve(e.target);
+        queueTurnCodes(e.target);
+        scheduleHlPump();
+      }
+    }, { root: panelConv, rootMargin: "600px 0px" });
+
+    function queueTurnCodes(turn) {
+      turn.querySelectorAll("pre.code code:not([data-hl])").forEach((c) => {
+        const r = c.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) hlQueue.push(c); // collapsed subtools have no boxes
       });
+    }
+
+    // Expanding a subtool reveals code blocks — queue them (toggle does not
+    // bubble, so listen in the capture phase).
+    panelConv.addEventListener("toggle", (e) => {
+      if (e.target.tagName === "DETAILS" && e.target.open) {
+        queueTurnCodes(e.target.closest("article.turn") || panelConv);
+        scheduleHlPump();
+      }
+    }, true);
+
+    function scheduleHlPump() {
+      if (hlPumping) return;
+      hlPumping = true;
+      setTimeout(pumpHighlight, 0);
+    }
+
+    function pumpHighlight() {
+      const start = performance.now();
+      while (hlQueue.length && performance.now() - start < 12) {
+        const code = hlQueue.shift();
+        if (!code.isConnected || code.dataset.hl) continue;
+        code.dataset.hl = "1"; // claimed
+        if (!hljsInstance) {
+          // highlighter still loading (or unavailable): requeue until it settles
+          if (!hlFailed) { hlQueue.push(code); }
+          continue;
+        }
+        if ((code.textContent || "").length > 20000) continue; // too big, keep plain
+        try { hljsInstance.highlightElement(code); } catch { /* keep plain */ }
+      }
+      if (hlQueue.length) {
+        setTimeout(pumpHighlight, hlFailed ? 0 : 200);
+      } else {
+        hlPumping = false;
+      }
+    }
+
+    function highlightPanel() {
+      hlObserver.disconnect();
+      hlQueue.length = 0;
+      panelConv.querySelectorAll("article.turn").forEach((t) => hlObserver.observe(t));
+      scheduleHlPump();
     }
 
     function renderSubtool(c) {
@@ -430,13 +502,17 @@
 
     async function renderFlow() {
       if (!flowSource || flowRendered) return;
+      flowStatus.textContent = "rendering diagram…";
+      await new Promise((r) => setTimeout(r, 16)); // let the status paint before the heavy work
       try {
         const mermaid = await ensureMermaid();
         mermaidPre.textContent = flowSource;
         mermaidPre.removeAttribute("data-processed");
         await mermaid.run({ nodes: [mermaidPre] });
         flowRendered = true;
+        flowStatus.textContent = "";
       } catch (err) {
+        flowStatus.textContent = "";
         // Diagram is optional — fall back to the raw Mermaid source as text.
         mermaidPre.removeAttribute("data-processed");
         mermaidPre.className = "";
@@ -521,9 +597,16 @@
     q.addEventListener("input", renderTable);
     sourceFilter.addEventListener("change", renderTable);
 
-    fetch("/api/sessions")
-      .then((r) => r.json())
-      .then((data) => {
+    // The catalog indexes in the background — poll until the server reports ready.
+    async function loadSessions() {
+      try {
+        const r = await fetch("/api/sessions");
+        const data = await r.json();
+        if (data.loading) {
+          countEl.textContent = "Indexing stores…";
+          setTimeout(loadSessions, 600);
+          return;
+        }
         sessions = data.sessions || [];
         [...new Set(sessions.map((s) => s.source))].sort().forEach((src) => {
           const opt = document.createElement("option");
@@ -534,8 +617,12 @@
         renderTable();
         const idx = new URLSearchParams(location.search).get("index");
         if (idx) selectIndex(Number(idx));
-      })
-      .catch(() => { countEl.textContent = "Failed to load sessions"; });
+      } catch {
+        countEl.textContent = "Failed to load sessions";
+        setTimeout(loadSessions, 2000);
+      }
+    }
+    loadSessions();
   </script>
 </body>
 </html>

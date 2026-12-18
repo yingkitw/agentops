@@ -24,11 +24,10 @@ pub fn normalize_user_body(raw: &str) -> String {
         return q.trim().to_string();
     }
 
-    if trimmed.starts_with('{') || trimmed.starts_with('[') {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(trimmed) {
+    if (trimmed.starts_with('{') || trimmed.starts_with('['))
+        && let Ok(v) = serde_json::from_str::<serde_json::Value>(trimmed) {
             return json_value_to_text(&v);
         }
-    }
 
     if looks_like_yaml_user_message(trimmed) {
         return trimmed.to_string();
@@ -51,12 +50,11 @@ fn strip_xml_wrapper_tags(s: &str) -> String {
     let mut i = 0;
     let bytes = s.as_bytes();
     while i < bytes.len() {
-        if bytes[i] == b'<' {
-            if let Some(close) = s[i..].find('>') {
+        if bytes[i] == b'<'
+            && let Some(close) = s[i..].find('>') {
                 i += close + 1;
                 continue;
             }
-        }
         out.push(bytes[i] as char);
         i += 1;
     }

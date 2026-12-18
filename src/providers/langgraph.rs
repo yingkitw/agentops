@@ -87,11 +87,10 @@ impl AgentStore for LangGraphStore {
             });
             id_to_node.insert(ckpt_id.clone(), node_id.clone());
 
-            if let Some(parent_id) = parent {
-                if let Some(parent_node) = id_to_node.get(parent_id) {
+            if let Some(parent_id) = parent
+                && let Some(parent_node) = id_to_node.get(parent_id) {
                     graph.push_sequential_edge(parent_node, &node_id);
                 }
-            }
         }
 
         let write_sql = if cfg!(feature = "langgraph-msgpack") {

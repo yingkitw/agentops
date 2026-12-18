@@ -1,7 +1,13 @@
 //! Local browser UI (`agentops serve`): session list + flow viewer (read-only).
+//!
+//! Performance: the server binds and serves immediately while store indexing
+//! runs in a background thread (`/api/sessions` reports `loading: true` until
+//! the catalog is ready), and requests are handled by a small worker pool so a
+//! slow flow load never blocks static assets or the session list.
 
 use std::io::Cursor;
 use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
 
 use serde::Serialize;
 use tiny_http::{Header, Method, Response, Server, StatusCode};
@@ -35,13 +41,15 @@ impl Default for ServeOptions {
 
 #[derive(Debug)]
 pub struct BrowserState {
-    catalog: Vec<ListedSession>,
+    /// `None` while store indexing is still running in the background.
+    catalog: RwLock<Option<Vec<ListedSession>>>,
 }
 
 #[derive(Serialize)]
 struct SessionsResponse {
     sessions: Vec<SessionJson>,
     total: usize,
+    loading: bool,
 }
 
 #[derive(Serialize)]
@@ -72,11 +80,28 @@ impl BrowserState {
         )?;
         eprintln!("Catalog ready: {} session(s).", catalog.len());
         let _ = stderr().flush();
-        Ok(Self { catalog })
+        Ok(Self {
+            catalog: RwLock::new(Some(catalog)),
+        })
+    }
+
+    /// Server accepts requests immediately; the catalog fills in later.
+    pub fn new_loading() -> Self {
+        Self {
+            catalog: RwLock::new(None),
+        }
+    }
+
+    pub fn set_catalog(&self, catalog: Vec<ListedSession>) {
+        *self.catalog.write().expect("catalog lock poisoned") = Some(catalog);
+    }
+
+    fn snapshot(&self) -> Option<Vec<ListedSession>> {
+        self.catalog.read().expect("catalog lock poisoned").clone()
     }
 
     pub fn session_count(&self) -> usize {
-        self.catalog.len()
+        self.snapshot().map(|c| c.len()).unwrap_or(0)
     }
 
     fn session_json(&self, entry: &ListedSession, index: usize) -> SessionJson {
@@ -110,17 +135,34 @@ impl BrowserState {
         }
     }
 
+    fn sessions_body(&self) -> String {
+        match self.snapshot() {
+            Some(catalog) => {
+                let sessions: Vec<SessionJson> = catalog
+                    .iter()
+                    .enumerate()
+                    .map(|(i, e)| self.session_json(e, i + 1))
+                    .collect();
+                let total = sessions.len();
+                serde_json::to_string(&SessionsResponse { sessions, total, loading: false })
+                    .unwrap_or_else(|_| r#"{"sessions":[],"total":0,"loading":false}"#.into())
+            }
+            None => r#"{"sessions":[],"total":0,"loading":true}"#.into(),
+        }
+    }
+
     fn api_sessions(&self) -> Response<Cursor<Vec<u8>>> {
-        let sessions: Vec<SessionJson> = self
-            .catalog
-            .iter()
-            .enumerate()
-            .map(|(i, e)| self.session_json(e, i + 1))
-            .collect();
-        let total = sessions.len();
-        let body = serde_json::to_string(&SessionsResponse { sessions, total })
-            .unwrap_or_else(|_| r#"{"sessions":[],"total":0}"#.into());
-        json_response(&body)
+        json_response(&self.sessions_body())
+    }
+
+    fn catalog_ready_or(&self) -> std::result::Result<Vec<ListedSession>, Response<Cursor<Vec<u8>>>> {
+        match self.snapshot() {
+            Some(catalog) => Ok(catalog),
+            None => Err(text_response(
+                StatusCode(503),
+                "catalog still indexing — retry shortly",
+            )),
+        }
     }
 
     fn api_flow(&self, path: &str) -> Response<Cursor<Vec<u8>>> {
@@ -129,7 +171,11 @@ impl BrowserState {
             Ok(n) if n >= 1 => n,
             _ => return text_response(StatusCode(400), "bad index"),
         };
-        let entry = match catalog::resolve_by_index(&self.catalog, index) {
+        let catalog = match self.catalog_ready_or() {
+            Ok(c) => c,
+            Err(resp) => return resp,
+        };
+        let entry = match catalog::resolve_by_index(&catalog, index) {
             Ok(e) => e,
             Err(e) => return text_response(StatusCode(404), &e.to_string()),
         };
@@ -145,7 +191,11 @@ impl BrowserState {
             Ok(n) if n >= 1 => n,
             _ => return text_response(StatusCode(400), "bad index"),
         };
-        let entry = match catalog::resolve_by_index(&self.catalog, index) {
+        let catalog = match self.catalog_ready_or() {
+            Ok(c) => c,
+            Err(resp) => return resp,
+        };
+        let entry = match catalog::resolve_by_index(&catalog, index) {
             Ok(e) => e,
             Err(e) => return text_response(StatusCode(404), &e.to_string()),
         };
@@ -189,31 +239,88 @@ fn load_flow_api(entry: &ListedSession) -> Result<String> {
     Ok(serde_json::to_string(&resp)?)
 }
 
-pub fn run(store_refs: &[StoreRef], options: ServeOptions) -> Result<()> {
-    let state = BrowserState::from_stores(store_refs)?;
-    if state.session_count() == 0 {
-        return Err(AgentOpsError::msg(
-            "no sessions found — run agentops list or adjust --path / --source",
-        ));
-    }
+pub fn run(
+    discover: impl FnOnce() -> std::result::Result<Vec<StoreRef>, String> + Send + 'static,
+    options: ServeOptions,
+) -> Result<()> {
+    use std::io::{stderr, Write};
 
     let addr = format!("{}:{}", options.bind, options.port);
-    let server = Server::http(&addr).map_err(|e| {
+    let server = Arc::new(Server::http(&addr).map_err(|e| {
         AgentOpsError::msg(format!("could not listen on {addr}: {e}"))
-    })?;
+    })?);
     let base_url = format!("http://{addr}/");
 
-    eprintln!(
-        "agentops browser at {base_url} ({})",
-        state.session_count()
-    );
+    // The UI is reachable immediately; store discovery + indexing run in the
+    // background and `/api/sessions` reports `loading: true` until ready.
+    let state = Arc::new(BrowserState::new_loading());
+    eprintln!("agentops browser at {base_url} (discovering + indexing stores in background…)");
+    let _ = stderr().flush();
     if options.open_browser {
         open_in_browser(&base_url);
     }
 
-    for request in server.incoming_requests() {
-        let response = state.respond(request.method(), request.url());
-        let _ = request.respond(response);
+    {
+        let state = Arc::clone(&state);
+        std::thread::spawn(move || {
+            let store_refs = match discover() {
+                Ok(refs) => refs,
+                Err(e) => {
+                    eprintln!("store discovery failed: {e}");
+                    return;
+                }
+            };
+            if store_refs.is_empty() {
+                eprintln!("warning: no agent stores discovered — install agent data locally or set --path");
+                let _ = stderr().flush();
+                return;
+            }
+            let result = catalog::list_session_catalog_with_progress(
+                &store_refs,
+                |i, total, store_ref, added| {
+                    eprintln!(
+                        "  [{i}/{total}] {} {} (+{added} sessions)",
+                        store_ref.source.as_str(),
+                        catalog::display_path(&store_ref.path),
+                    );
+                    let _ = stderr().flush();
+                },
+            );
+            match result {
+                Ok(catalog) => {
+                    let count = catalog.len();
+                    state.set_catalog(catalog);
+                    eprintln!("Catalog ready: {count} session(s).");
+                    if count == 0 {
+                        eprintln!(
+                            "warning: no sessions found — run `agentops list` or adjust --path / --source"
+                        );
+                    }
+                }
+                Err(e) => eprintln!("failed to index stores: {e}"),
+            }
+            let _ = stderr().flush();
+        });
+    }
+
+    // Serve requests from a small worker pool so a slow flow load never blocks
+    // the session list or static assets.
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get().clamp(2, 8))
+        .unwrap_or(4);
+    let mut handles = Vec::with_capacity(workers);
+    for _ in 0..workers {
+        let server = Arc::clone(&server);
+        let state = Arc::clone(&state);
+        handles.push(std::thread::spawn(move || {
+            while let Ok(request) = server.recv() {
+                let response = state.respond(request.method(), request.url());
+                let _ = request.respond(response);
+            }
+        }));
+    }
+    for handle in handles {
+        let _ = handle.join();
     }
 
     Ok(())
@@ -288,17 +395,27 @@ mod tests {
         let state = BrowserState::from_stores(&stores).unwrap();
         let resp = state.respond(&Method::Get, "/api/sessions");
         assert_eq!(resp.status_code(), StatusCode(200));
-        // Body drained separately in tiny_http — use respond flow via load catalog
-        let catalog = &state.catalog;
+        let catalog = state.snapshot().expect("catalog ready");
         assert_eq!(catalog.len(), 1);
         assert_eq!(catalog[0].id, "transcript_mini");
+    }
+
+    #[test]
+    fn loading_state_reports_loading_flag() {
+        let state = BrowserState::new_loading();
+        assert!(state.sessions_body().contains("\"loading\":true"));
+        assert!(state.snapshot().is_none());
+        // flow endpoints refuse politely while indexing
+        let resp = state.respond(&Method::Get, "/api/flow/1");
+        assert_eq!(resp.status_code(), StatusCode(503));
     }
 
     #[test]
     fn view_flow_returns_html() {
         let stores = test_store_for_path(fixture_transcript(), SourceKind::CursorTranscript);
         let state = BrowserState::from_stores(&stores).unwrap();
-        let html = load_flow_html(&state.catalog[0]).unwrap();
+        let catalog = state.snapshot().unwrap();
+        let html = load_flow_html(&catalog[0]).unwrap();
         assert!(html.contains("<!DOCTYPE html>"));
         assert!(html.contains("flowchart TD"));
     }

@@ -37,10 +37,16 @@
       `|`→`#124;` (entity codes). Verified fully offline with vendored Mermaid: 490 nodes / 215
       clusters render on the pi react→solidjs session that previously failed. Unit test
       `labels_escape_backticks_and_pipes`.
+- [x] serve startup + render speed (2026-12-18): bind+serve in **0.56s** (was 17.2s blocking) —
+      discovery+indexing moved to a background thread (`/api/sessions` `loading:true`, SPA polls,
+      flow endpoints 503 until ready), stores indexed **in parallel** (wall time = slowest store),
+      request worker pool, lazy scroll-driven highlighting (IntersectionObserver on `.turn` cards
+      with time-boxed pump — see MEMORY §5.1 IO gotcha), flow-tab "rendering…" status, click-race
+      guard. Tests: `loading_state_reports_loading_flag`.
 
 **Test counts** (enforced by `tests/docs_sync.rs` — update these when adding `#[test]`):
 
-- 32 inline unit tests (`src/`, includes 1 behind a cargo feature flag)
+- 33 inline unit tests (`src/`, includes 1 behind a cargo feature flag)
 - 18 integration tests (`tests/`)
 
 ## Scorecard

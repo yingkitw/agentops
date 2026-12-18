@@ -20,9 +20,9 @@ jobs:
           test -f ARCHITECTURE.md
           test -f TODO.md
           test -f src/web/vendor/mermaid-11.6.0.min.js
-      - uses: dtolnay/rust-toolchain@master
+      # `stable` — `anyrepair` 0.2.x needs rustc >1.85 (edition 2024 `let` chains, etc.)
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.85
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --all-targets
@@ -34,9 +34,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.85
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-llvm-cov

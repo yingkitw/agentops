@@ -47,24 +47,22 @@ impl OpenCodeStore {
     }
 
     fn session_display_title(&self, session_id: &str) -> Option<String> {
-        if self.has_table("session") {
-            if let Ok(t) = self.conn.query_row(
+        if self.has_table("session")
+            && let Ok(t) = self.conn.query_row(
                 "SELECT title FROM session WHERE id = ?1",
                 [session_id],
                 |row| row.get::<_, String>(0),
             ) {
                 return Some(display_title(&t, 120));
             }
-        }
-        if self.has_table("session_v2") {
-            if let Ok(t) = self.conn.query_row(
+        if self.has_table("session_v2")
+            && let Ok(t) = self.conn.query_row(
                 "SELECT COALESCE(title, slug) FROM session_v2 WHERE id = ?1",
                 [session_id],
                 |row| row.get::<_, Option<String>>(0),
             ) {
                 return t.map(|s| display_title(&s, 120));
             }
-        }
         None
     }
 
@@ -309,13 +307,11 @@ impl OpenCodeStore {
             if role == "user" {
                 let mut texts = Vec::new();
                 for pd in &parts {
-                    if let Ok(p) = parse_json_value(pd) {
-                        if p.get("type").and_then(|t| t.as_str()) == Some("text") {
-                            if let Some(t) = p.get("text").and_then(|x| x.as_str()) {
+                    if let Ok(p) = parse_json_value(pd)
+                        && p.get("type").and_then(|t| t.as_str()) == Some("text")
+                            && let Some(t) = p.get("text").and_then(|x| x.as_str()) {
                                 texts.push(t.to_string());
                             }
-                        }
-                    }
                 }
                 let body = if texts.is_empty() {
                     data.clone()

@@ -168,8 +168,8 @@ impl IbmBobStore {
                 }
                 "ask" => {
                     let ask = msg.get("ask").and_then(|a| a.as_str()).unwrap_or("");
-                    if ask == "tool" && !text.is_empty() {
-                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(text) {
+                    if ask == "tool" && !text.is_empty()
+                        && let Ok(v) = serde_json::from_str::<serde_json::Value>(text) {
                             let name = v
                                 .get("tool")
                                 .and_then(|t| t.as_str())
@@ -188,7 +188,6 @@ impl IbmBobStore {
                                 flow_tool(&nid, name, detail),
                             );
                         }
-                    }
                 }
                 _ => {}
             }

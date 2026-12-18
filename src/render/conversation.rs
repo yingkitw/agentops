@@ -64,14 +64,12 @@ pub fn linearize(graph: &FlowGraph) -> Vec<ConversationTurn> {
 
     // Group: consecutive tool turns following an assistant belong to it.
     for turn in flat {
-        if turn.kind == NodeKind::Tool {
-            if let Some(last) = out.last_mut() {
-                if last.kind == NodeKind::Assistant {
+        if turn.kind == NodeKind::Tool
+            && let Some(last) = out.last_mut()
+                && last.kind == NodeKind::Assistant {
                     last.children.push(turn);
                     continue;
                 }
-            }
-        }
         out.push(turn);
     }
 

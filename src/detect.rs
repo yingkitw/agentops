@@ -144,8 +144,8 @@ pub fn discover_stores() -> Vec<StoreRef> {
         }
     }
 
-    if let Some(path) = cursor_global_db() {
-        if path.is_file() {
+    if let Some(path) = cursor_global_db()
+        && path.is_file() {
             push_unique(
                 &mut stores,
                 StoreRef {
@@ -154,7 +154,6 @@ pub fn discover_stores() -> Vec<StoreRef> {
                 },
             );
         }
-    }
 
     for root in cursor_transcript_roots() {
         if root.is_dir() {
@@ -168,8 +167,8 @@ pub fn discover_stores() -> Vec<StoreRef> {
         }
     }
 
-    if let Some(root) = cursor_chats_dir() {
-        if root.is_dir() {
+    if let Some(root) = cursor_chats_dir()
+        && root.is_dir() {
             push_unique(
                 &mut stores,
                 StoreRef {
@@ -178,10 +177,9 @@ pub fn discover_stores() -> Vec<StoreRef> {
                 },
             );
         }
-    }
 
-    if let Some(p) = claude_code::default_projects_dir() {
-        if p.is_dir() {
+    if let Some(p) = claude_code::default_projects_dir()
+        && p.is_dir() {
             push_unique(
                 &mut stores,
                 StoreRef {
@@ -190,9 +188,8 @@ pub fn discover_stores() -> Vec<StoreRef> {
                 },
             );
         }
-    }
-    if let Some(p) = codex::default_sessions_dir() {
-        if p.is_dir() {
+    if let Some(p) = codex::default_sessions_dir()
+        && p.is_dir() {
             push_unique(
                 &mut stores,
                 StoreRef {
@@ -201,9 +198,8 @@ pub fn discover_stores() -> Vec<StoreRef> {
                 },
             );
         }
-    }
-    if let Some(p) = pi_agent::default_sessions_dir() {
-        if p.is_dir() {
+    if let Some(p) = pi_agent::default_sessions_dir()
+        && p.is_dir() {
             push_unique(
                 &mut stores,
                 StoreRef {
@@ -212,9 +208,8 @@ pub fn discover_stores() -> Vec<StoreRef> {
                 },
             );
         }
-    }
-    if let Some(p) = windsurf::default_workspace_storage() {
-        if p.is_dir() {
+    if let Some(p) = windsurf::default_workspace_storage()
+        && p.is_dir() {
             push_unique(
                 &mut stores,
                 StoreRef {
@@ -223,9 +218,8 @@ pub fn discover_stores() -> Vec<StoreRef> {
                 },
             );
         }
-    }
-    if let Some(p) = devin::default_workspace_storage() {
-        if p.is_dir() {
+    if let Some(p) = devin::default_workspace_storage()
+        && p.is_dir() {
             push_unique(
                 &mut stores,
                 StoreRef {
@@ -234,7 +228,6 @@ pub fn discover_stores() -> Vec<StoreRef> {
                 },
             );
         }
-    }
     for user_dir in vscode::VsCodeStore::discover_user_dirs() {
         push_unique(
             &mut stores,

@@ -22,26 +22,51 @@ pub fn list_session_catalog(store_refs: &[StoreRef]) -> Result<Vec<ListedSession
 /// Same as [`list_session_catalog`], invoking `on_store` before each store is opened.
 ///
 /// `on_store(store_index_1based, store_total, store_ref, sessions_added)` runs after that store's
-/// sessions are merged into the catalog.
+/// sessions are merged into the catalog. Stores are listed **in parallel** — wall time is the
+/// slowest store, not the sum — while callbacks still fire in deterministic store order.
 pub fn list_session_catalog_with_progress(
     store_refs: &[StoreRef],
     mut on_store: impl FnMut(usize, usize, &StoreRef, usize),
 ) -> Result<Vec<ListedSession>> {
-    let mut entries = Vec::new();
     let total = store_refs.len();
-    for (i, store_ref) in store_refs.iter().enumerate() {
-        let before = entries.len();
-        let store = open_store(store_ref.source, Some(&store_ref.path))?;
-        for meta in store.list_sessions()? {
-            entries.push(ListedSession {
-                store_source: store_ref.source,
-                store_path: store_ref.path.clone(),
-                id: meta.id,
-                title: meta.title,
-                updated_at: meta.updated_at.as_ref().map(|u| normalize_session_updated_at(u)),
-            });
-        }
-        on_store(i + 1, total, store_ref, entries.len() - before);
+    let results: Vec<Result<Vec<ListedSession>>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = store_refs
+            .iter()
+            .map(|store_ref| {
+                let store_ref = store_ref.clone();
+                scope.spawn(move || {
+                    let store = open_store(store_ref.source, Some(&store_ref.path))?;
+                    let mut out = Vec::new();
+                    for meta in store.list_sessions()? {
+                        out.push(ListedSession {
+                            store_source: store_ref.source,
+                            store_path: store_ref.path.clone(),
+                            id: meta.id,
+                            title: meta.title,
+                            updated_at: meta
+                                .updated_at
+                                .as_ref()
+                                .map(|u| normalize_session_updated_at(u)),
+                        });
+                    }
+                    Ok(out)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| {
+                h.join()
+                    .unwrap_or_else(|_| Err(AgentOpsError::msg("store listing thread panicked")))
+            })
+            .collect()
+    });
+
+    let mut entries = Vec::new();
+    for (i, (store_ref, result)) in store_refs.iter().zip(results).enumerate() {
+        let list = result?;
+        on_store(i + 1, total, store_ref, list.len());
+        entries.extend(list);
     }
     sort_catalog(&mut entries);
     Ok(entries)

@@ -89,12 +89,12 @@ fn main() -> anyhow::Result<()> {
             ref bind,
             no_open,
         } => {
-            let stores = stores_for(&cli)?;
-            if stores.is_empty() {
-                anyhow::bail!("no stores found; set --path or install agent data locally");
-            }
+            // Store discovery + indexing happen in the background so the
+            // browser is up and serving the UI in well under a second.
+            let path = cli.path.clone();
+            let source = cli.source;
             web::run(
-                &stores,
+                move || stores_for_parts(&path, source).map_err(|e| e.to_string()),
                 ServeOptions {
                     bind: bind.clone(),
                     port,
@@ -207,23 +207,30 @@ fn print_catalog_entries(catalog: &[ListedSession]) {
 }
 
 fn stores_for(cli: &Cli) -> anyhow::Result<Vec<detect::StoreRef>> {
-    if let Some(path) = &cli.path {
-        let kind = detect::classify_path(path).unwrap_or(cli.source);
+    stores_for_parts(&cli.path, cli.source)
+}
+
+fn stores_for_parts(
+    path: &Option<PathBuf>,
+    source: SourceKind,
+) -> anyhow::Result<Vec<detect::StoreRef>> {
+    if let Some(path) = path {
+        let kind = detect::classify_path(path).unwrap_or(source);
         Ok(vec![detect::StoreRef {
             source: if kind == SourceKind::Auto {
-                cli.source
+                source
             } else {
                 kind
             },
             path: path.clone(),
         }])
-    } else if cli.source == SourceKind::Auto {
+    } else if source == SourceKind::Auto {
         Ok(detect::discover_stores())
-    } else if cli.source == SourceKind::IbmBob {
+    } else if source == SourceKind::IbmBob {
         let roots = agentops::providers::ibm_bob::IbmBobStore::discover_task_roots();
         if roots.is_empty() {
             Ok(vec![detect::StoreRef {
-                source: cli.source,
+                source,
                 path: PathBuf::from("."),
             }])
         } else {
@@ -238,8 +245,8 @@ fn stores_for(cli: &Cli) -> anyhow::Result<Vec<detect::StoreRef>> {
     } else {
         // Single backend, default path for that backend
         Ok(vec![detect::StoreRef {
-            source: cli.source,
-            path: default_path_for(cli.source).unwrap_or_else(|| PathBuf::from(".")),
+            source,
+            path: default_path_for(source).unwrap_or_else(|| PathBuf::from(".")),
         }])
     }
 }
