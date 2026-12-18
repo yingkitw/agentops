@@ -7,6 +7,7 @@ pub mod model;
 pub mod providers;
 pub mod render;
 pub mod store;
+pub mod time_util;
 pub mod web;
 
 pub use error::{AgentOpsError, Result};

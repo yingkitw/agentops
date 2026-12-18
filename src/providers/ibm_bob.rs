@@ -280,12 +280,12 @@ pub fn is_bob_user_dir(path: &Path) -> bool {
 fn app_support_user_dir(app: &str) -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     {
-        return directories::UserDirs::new()
-            .map(|u| u.home_dir().join(format!("Library/Application Support/{app}/User")));
+        directories::UserDirs::new()
+            .map(|u| u.home_dir().join(format!("Library/Application Support/{app}/User")))
     }
     #[cfg(target_os = "windows")]
     {
-        return std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join(format!("{app}/User")));
+        std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join(format!("{app}/User")))
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
@@ -316,11 +316,7 @@ impl AgentStore for IbmBobStore {
                 id,
                 title,
                 source: "ibm-bob".to_string(),
-                updated_at: ui
-                    .metadata()
-                    .ok()
-                    .and_then(|m| m.modified().ok())
-                    .map(|t| format!("{t:?}")),
+                updated_at: crate::time_util::format_path_mtime_utc(&ui),
             });
         }
         Ok(sessions)

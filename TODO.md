@@ -35,7 +35,7 @@
 
 **Test counts** (enforced by `tests/docs_sync.rs` — update these when adding `#[test]`):
 
-- 21 inline unit tests (`src/`)
+- 26 inline unit tests (`src/`)
 - 12 integration tests (`tests/`)
 
 ## Scorecard
@@ -77,9 +77,8 @@ _2026-12-18 — after html + subComposer pass_
 - [ ] Web view: `agentops serve` startup can take many seconds with large catalogs (multi-store,
       thousands of sessions) and zero feedback before the server answers — print progress
       ("indexing <store>…") or make catalog load lazy per-request
-- [ ] Web view: `updated_at` in `/api/sessions` leaks Rust `Debug` format (`SystemTime { tv_sec: … }`);
-      format as ISO-8601 (or epoch secs) at the provider/catalog level and consider an `updated` column
-      in the SPA table (sort is currently string-compare on the debug string — fragile)
+- [x] Web view: `updated_at` RFC 3339 UTC (`time_util.rs`); catalog sorts by unix key, not Debug strings
+      (2026-12-18 loop pass)
 - [ ] Web view: guard `/api/flow/{n}` fetches against rapid row clicks (request token / AbortController)
       so a slow response cannot overwrite a newer selection
 - [ ] Redacted copy of real `state.vscdb` snippet as committed fixture (optional)

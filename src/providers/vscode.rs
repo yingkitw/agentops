@@ -125,7 +125,7 @@ impl VsCodeStore {
             .get("requests")
             .and_then(|r| r.as_array())
             .and_then(|arr| arr.first())
-            .and_then(|req| user_text_from_request(req))
+            .and_then(user_text_from_request)
             .map(|t| display_title(&t, 120));
 
         let mut graph = FlowGraph {
@@ -383,17 +383,13 @@ impl AgentStore for VsCodeStore {
                 .get("requests")
                 .and_then(|r| r.as_array())
                 .and_then(|arr| arr.first())
-                .and_then(|req| user_text_from_request(req))
+                .and_then(user_text_from_request)
                 .map(|t| display_title(&t, 80));
             sessions.push(SessionMeta {
                 id,
                 title,
                 source: self.source_id().to_string(),
-                updated_at: path
-                    .metadata()
-                    .ok()
-                    .and_then(|m| m.modified().ok())
-                    .map(|t| format!("{t:?}")),
+                updated_at: crate::time_util::format_path_mtime_utc(&path),
             });
         }
         Ok(sessions)

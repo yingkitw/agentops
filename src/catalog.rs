@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use crate::detect::StoreRef;
 use crate::error::{AgentOpsError, Result};
 use crate::store::{open_store, SourceKind};
+use crate::time_util::{normalize_session_updated_at, updated_at_sort_key};
 
 #[derive(Debug, Clone)]
 pub struct ListedSession {
@@ -24,13 +25,13 @@ pub fn list_session_catalog(store_refs: &[StoreRef]) -> Result<Vec<ListedSession
                 store_path: store_ref.path.clone(),
                 id: meta.id,
                 title: meta.title,
-                updated_at: meta.updated_at,
+                updated_at: meta.updated_at.as_ref().map(|u| normalize_session_updated_at(u)),
             });
         }
     }
     entries.sort_by(|a, b| {
-        b.updated_at
-            .cmp(&a.updated_at)
+        updated_at_sort_key(b.updated_at.as_deref())
+            .cmp(&updated_at_sort_key(a.updated_at.as_deref()))
             .then_with(|| a.store_source.as_str().cmp(b.store_source.as_str()))
             .then_with(|| a.id.cmp(&b.id))
     });
@@ -90,6 +91,34 @@ pub fn display_path(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalog_sorts_by_updated_at_epoch_not_lexicographic() {
+        use crate::store::SourceKind;
+
+        let mut entries = [
+            ListedSession {
+                store_source: SourceKind::Pi,
+                store_path: PathBuf::from("/tmp/a"),
+                id: "old".into(),
+                title: None,
+                updated_at: Some("2020-01-01T00:00:00Z".into()),
+            },
+            ListedSession {
+                store_source: SourceKind::Pi,
+                store_path: PathBuf::from("/tmp/b"),
+                id: "new".into(),
+                title: None,
+                updated_at: Some("2025-12-01T12:00:00Z".into()),
+            },
+        ]
+        .to_vec();
+        entries.sort_by(|a, b| {
+            updated_at_sort_key(b.updated_at.as_deref())
+                .cmp(&updated_at_sort_key(a.updated_at.as_deref()))
+        });
+        assert_eq!(entries[0].id, "new");
+    }
 
     #[test]
     fn display_path_shortens_home() {

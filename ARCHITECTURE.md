@@ -11,6 +11,7 @@ src/
   error.rs
   json_util.rs         # serde + anyrepair fallback
   message_text.rs      # XML/JSON user message → display title + body
+  time_util.rs         # RFC 3339 UTC timestamps for SessionMeta.updated_at
   model.rs             # Session, FlowGraph, NodeKind
   detect.rs            # discover all known agent stores; classify_path for --path
   catalog.rs           # numbered session catalog across stores

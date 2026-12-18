@@ -182,7 +182,7 @@ mod tests {
 
     #[test]
     fn orphan_tools_stay_top_level() {
-        let mut g = FlowGraph {
+        let g = FlowGraph {
             session_id: "s".into(),
             title: None,
             source: "t".into(),

@@ -182,11 +182,7 @@ impl AgentStore for VsCodeChatdataStore {
                     id,
                     title: Some(title),
                     source: self.source_id.to_string(),
-                    updated_at: db
-                        .metadata()
-                        .ok()
-                        .and_then(|m| m.modified().ok())
-                        .map(|t| format!("{t:?}")),
+                    updated_at: crate::time_util::format_path_mtime_utc(&db),
                 });
             }
         }

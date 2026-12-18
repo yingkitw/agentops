@@ -8,6 +8,7 @@ use crate::error::{AgentOpsError, Result};
 use crate::json_util::parse_json_value;
 use crate::model::{FlowGraph, FlowNode, NodeKind, SessionMeta};
 use crate::store::AgentStore;
+use crate::time_util::{normalize_session_updated_at, updated_at_sort_key};
 
 pub struct CursorDesktopStore {
     path: PathBuf,
@@ -213,6 +214,20 @@ struct ToolFormerData {
     name: Option<String>,
 }
 
+fn composer_timestamp(value: Option<&serde_json::Value>) -> Option<String> {
+    let v = value?;
+    if let Some(s) = v.as_str() {
+        return Some(normalize_session_updated_at(s));
+    }
+    if let Some(n) = v.as_u64() {
+        return Some(normalize_session_updated_at(&n.to_string()));
+    }
+    if let Some(n) = v.as_i64() {
+        return Some(normalize_session_updated_at(&n.to_string()));
+    }
+    None
+}
+
 impl AgentStore for CursorDesktopStore {
     fn source_id(&self) -> &'static str {
         "cursor-desktop"
@@ -226,10 +241,8 @@ impl AgentStore for CursorDesktopStore {
                 .get("name")
                 .and_then(|v| v.as_str())
                 .map(str::to_string);
-            let updated_at = composer
-                .get("lastUpdatedAt")
-                .or_else(|| composer.get("createdAt"))
-                .map(|v| v.to_string());
+            let updated_at = composer_timestamp(composer.get("lastUpdatedAt"))
+                .or_else(|| composer_timestamp(composer.get("createdAt")));
             sessions.push(SessionMeta {
                 id,
                 title,
@@ -237,7 +250,10 @@ impl AgentStore for CursorDesktopStore {
                 updated_at,
             });
         }
-        sessions.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        sessions.sort_by(|a, b| {
+            updated_at_sort_key(b.updated_at.as_deref())
+                .cmp(&updated_at_sort_key(a.updated_at.as_deref()))
+        });
         Ok(sessions)
     }
 

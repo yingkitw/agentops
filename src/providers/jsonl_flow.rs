@@ -88,11 +88,7 @@ impl AgentStore for JsonlDirectoryStore {
                 id,
                 title,
                 source: self.source_id.to_string(),
-                updated_at: path
-                    .metadata()
-                    .ok()
-                    .and_then(|m| m.modified().ok())
-                    .map(|t| format!("{t:?}")),
+                updated_at: crate::time_util::format_path_mtime_utc(&path),
             });
         }
         Ok(sessions)

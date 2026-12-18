@@ -15,6 +15,7 @@ This document defines the continuous improvement cycle for the **agentops** crat
 │   ├── model.rs                  # SessionMeta, FlowGraph, FlowNode, FlowEdge, NodeKind
 │   ├── detect.rs                 # discover stores; cursor paths; classify_path
 │   ├── store.rs                  # SourceKind, AgentStore trait, open_store, session resolve
+│   ├── time_util.rs              # RFC 3339 session timestamps + catalog sort keys
 │   ├── catalog.rs                # merged numbered session list across StoreRefs
 │   ├── providers.rs              # lib.rs module; implementations under providers/
 │   ├── render.rs                 # lib.rs module; implementations under render/
@@ -62,7 +63,7 @@ This document defines the continuous improvement cycle for the **agentops** crat
 └── AGENTS.md                     # this file — how agents work the backlog
 ```
 
-**Crate modules declared in `lib.rs`**: `catalog`, `detect`, `error`, `json_util`, `message_text`, `model`, `providers/` (tree), `render/` (tree), `store`, `web/`.
+**Crate modules declared in `lib.rs`**: `catalog`, `detect`, `error`, `json_util`, `message_text`, `model`, `providers/` (tree), `render/` (tree), `store`, `time_util`, `web/`.
 
 ## The Loop
 
